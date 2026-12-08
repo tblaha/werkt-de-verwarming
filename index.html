@@ -70,6 +70,7 @@
   .cal-raster .wd { font-size: .65rem; opacity: .6; text-transform: uppercase; }
   .cal-raster .dag { padding: 6px 0; border-radius: 4px; background: #e8f5e9; font-variant-numeric: tabular-nums; }
   .cal-raster .dag.uit { background: var(--rood); color: var(--wit); font-weight: 700; }
+  .cal-raster .dag.geen { background: repeating-linear-gradient(45deg,#eee,#eee 4px,#f8f8f8 4px,#f8f8f8 8px); color: #888; }
   .cal-raster .dag.buiten { background: transparent; opacity: .3; }
   .cal-leg { font-size: .7rem; margin-top: 8px; opacity: .7; }
   .stats { width: 320px; }
@@ -127,6 +128,7 @@
   const CAP         = 15;              // K: hogere waarden worden als ">15" getoond
   const STALE_AFTER = 15 * 60;         // s zonder update => "Geen idee"
   const POLL_EVERY  = 2 * 60 * 1000;   // GitHub API zonder login: 60 verzoeken/uur per IP
+  const KAMSTRUP_START = '2026-11-09'; // vanaf hier betekent een ontbrekend dagbestand: geen storing
   const STATS_START = '2026-03-09';    // statistieken vanaf deze dag
   // -------------------------------------------------------------------------
   // "Antwoord" en "toelichting" blijven bewust altijd Nederlands.
@@ -136,7 +138,7 @@
       now: 'zojuist', min: m => `${m} min geleden`, uur: u => `${u} uur geleden`,
       stTitel: 'Betrouwbaarheid sinds 9 maart 2026', rel: 'Betrouwbaarheid', mtbf: 'MTBF (gem. tijd tussen storingen)',
       mot: 'Gem. storingsduur', n: 'Aantal storingen',
-      legUit: 'Rood = storing', legOk: 'Groen = geen storing gemeld/gemeten',
+      legUit: 'Rood = storing', legOk: 'Groen = geen storing', legNo: 'Gestreept = geen gegevens',
       d: 'd', h: 'u', m: 'min',
       uitleg: 'Dagen zonder gegevens tellen als storingsvrij. Maximaal één storing per dag; storingen op opeenvolgende dagen tellen als één storing. Gegevens vanaf 9 november komen van een Kamstrup Multical 403; tussen 9 maart en 8 november is een storing aangenomen als 3 of meer mensen die meldden.',
       wd: ['ma','di','wo','do','vr','za','zo'], loc: 'nl-NL', laden: 'Laden…'
@@ -146,7 +148,7 @@
       now: 'just now', min: m => `${m} min ago`, uur: u => `${u} h ago`,
       stTitel: 'Reliability since 9 March 2026', rel: 'System reliability', mtbf: 'MTBF (mean time between failures)',
       mot: 'Mean outage time', n: 'Number of outages',
-      legUit: 'Red = outage', legOk: 'Green = no outage reported/measured',
+      legUit: 'Red = outage', legOk: 'Green = no outage', legNo: 'Hatched = no data',
       d: 'd', h: 'h', m: 'min',
       uitleg: 'Days without data count as failure-free. At most one failure per day; failures on consecutive days count as one outage. Data from 9 November onwards comes from a Kamstrup Multical 403 heat meter; between 9 March and 8 November an outage is assumed when 3 or more people reported it.',
       wd: ['Mo','Tu','We','Th','Fr','Sa','Su'], loc: 'en-GB', laden: 'Loading…'
@@ -217,7 +219,8 @@
       const date = new Date(y, m, d);
       const v = +days[key(y, m, d)] || 0;
       const inRange = date >= new Date(STATS_START) && date <= now;
-      const cls = !inRange ? 'dag buiten' : v > 0 ? 'dag uit' : 'dag';
+      const noData = !(key(y, m, d) in days) && key(y, m, d) < KAMSTRUP_START;
+      const cls = !inRange ? 'dag buiten' : v > 0 ? 'dag uit' : noData ? 'dag geen' : 'dag';
       h += `<div class="${cls}"${v > 0 ? ` title="${v} min"` : ''}>${d}</div>`;
     }
     $('raster').innerHTML = h;
@@ -232,7 +235,7 @@
     $('st-rel-l').textContent = t().rel; $('st-mtbf-l').textContent = t().mtbf;
     $('st-mot-l').textContent = t().mot; $('st-n-l').textContent = t().n;
     $('st-uitleg').textContent = t().uitleg;
-    $('cal-leg').textContent = `${t().legOk} · ${t().legUit}`;
+    $('cal-leg').textContent = `${t().legOk} · ${t().legUit} · ${t().legNo}`;
     $('lang-nl').classList.toggle('actief', lang === 'nl');
     $('lang-en').classList.toggle('actief', lang === 'en');
     renderCal(); renderStats(); render();
