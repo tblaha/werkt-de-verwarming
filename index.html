@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Werkt de verwarming?</title>
+<meta name="theme-color" content="#ffc917">
+<style>
+  :root {
+    --geel: #ffc917;
+    --blauw: #003082;
+    --wit: #ffffff;
+    --rood: #db0029;
+    --grijs: #6b6b6b;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; display: flex; flex-direction: column;
+    background: var(--geel); color: var(--blauw);
+    font-family: Frutiger, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+
+  header {
+    background: var(--blauw); color: var(--wit);
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 14px clamp(16px, 4vw, 40px);
+    font-weight: 700; letter-spacing: .02em;
+  }
+  header .klok { font-variant-numeric: tabular-nums; font-size: 1.25rem; }
+
+  main {
+    flex: 1; display: flex; flex-direction: column;
+    justify-content: center; align-items: center; text-align: center;
+    padding: 24px;
+  }
+  .vraag {
+    margin: 0; font-size: clamp(1.6rem, 5vw, 3rem); font-weight: 700;
+  }
+  .antwoord {
+    margin: .1em 0 .15em; line-height: 1;
+    font-size: clamp(5rem, min(32vw, 30vh), 22rem); font-weight: 900; letter-spacing: -.03em;
+  }
+  .toelichting { margin: 0; font-size: clamp(1.1rem, 3vw, 1.6rem); font-weight: 600; }
+
+  .bord {
+    margin-top: 32px; display: inline-flex; gap: 0; overflow: hidden;
+    border-radius: 6px; background: var(--blauw); color: var(--wit);
+    font-variant-numeric: tabular-nums;
+  }
+  .bord div { padding: 10px 18px; }
+  .bord div + div { border-left: 1px solid rgb(255 255 255 / .25); }
+  .bord small { display: block; font-size: .7rem; opacity: .7; text-transform: uppercase; letter-spacing: .08em; }
+  .bord strong { font-size: 1.15rem; }
+
+  .storing .bord { background: var(--rood); }
+
+  footer {
+    padding: 14px; text-align: center; font-size: .85rem; color: var(--blauw); opacity: .75;
+  }
+</style>
+</head>
+<body>
+<header>
+  <span>werktdeverwarming</span>
+  <span class="klok" id="klok">--:--</span>
+</header>
+
+<main id="main">
+  <p class="vraag">Werkt de verwarming?</p>
+  <p class="antwoord" id="antwoord">…</p>
+  <p class="toelichting" id="toelichting">Even geduld, gegevens worden opgehaald.</p>
+  <div class="bord">
+    <div><small>ΔT</small><strong id="dt">–</strong></div>
+    <div><small>Bijgewerkt</small><strong id="bijgewerkt">–</strong></div>
+  </div>
+</main>
+
+<footer>Gegevens van Home Assistant · ververst elke 2 minuten</footer>
+
+<script>
+  // ---- instellingen -------------------------------------------------------
+  const GIST_ID     = '9a352e8456518ecab4a31a475d8ccdbd';
+  const THRESHOLD   = 1;               // K: boven deze ΔT brandt de verwarming
+  const STALE_AFTER = 15 * 60;         // s zonder update => "Geen idee"
+  const POLL_EVERY  = 2 * 60 * 1000;   // GitHub API zonder login: 60 verzoeken/uur per IP
+  // -------------------------------------------------------------------------
+  let last = null;
+  const $ = id => document.getElementById(id);
+  const nl = (x, d = 1) => x.toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d });
+
+  function geleden(s) {
+    if (s < 60)   return 'zojuist';
+    if (s < 3600) return `${Math.floor(s / 60)} min geleden`;
+    const u = Math.floor(s / 3600);
+    return `${u} uur geleden`;
+  }
+
+  function render() {
+    const nu = new Date();
+    $('klok').textContent = nu.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+
+    if (!last) return;
+    const age = Math.max(0, Math.round(nu / 1000 - last.updated));
+    const stale = age > STALE_AFTER;
+    const aan = last.value > THRESHOLD;
+
+    $('main').className = stale ? 'storing' : '';
+    $('antwoord').textContent   = stale ? '?' : aan ? 'Ja' : 'Nee';
+    $('toelichting').textContent = stale
+      ? 'Geen actuele gegevens. Er is mogelijk een storing.'
+      : aan ? 'De verwarming brandt.' : 'De verwarming staat uit.';
+    $('dt').textContent = `${nl(last.value)} K`;
+    $('bijgewerkt').textContent = geleden(age);
+    document.title = `Werkt de verwarming? ${$('antwoord').textContent}`;
+  }
+
+  async function poll() {
+    try {
+      const r = await fetch(`https://api.github.com/gists/${GIST_ID}`, { cache: 'no-cache' });
+      if (r.ok) {
+        const s = JSON.parse((await r.json()).files['status.json'].content);
+        last = { value: +s.value, updated: +s.updated };
+      }
+    } catch (e) { /* laatste stand houden; staleness vangt het op */ }
+    render();
+  }
+
+  poll();
+  setInterval(poll, POLL_EVERY);
+  setInterval(render, 5000);
+</script>
+</body>
+</html>
