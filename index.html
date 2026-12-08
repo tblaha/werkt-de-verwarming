@@ -128,7 +128,7 @@
       vraag: 'Werkt de verwarming?', bijgewerkt: 'Bijgewerkt', footer: 'Gegevens van Home Assistant · ververst elke 5 minuten',
       now: 'zojuist', min: m => `${m} min geleden`, uur: u => `${u} uur geleden`,
       rel: 'Betrouwbaarheid', mtbf: 'MTBF', rel_s: '', mtbf_s: 'gem. tijd tussen storingen', mot_s: '', n_s: '',
-      mot: 'Gem. storingsduur', n: 'Aantal storingen',
+      mot: 'Mediane storingsduur', n: 'Aantal storingen',
       legUit: 'Rood = storing', legOk: 'Groen = geen storing', legNo: 'Gestreept = geen gegevens',
       d: 'd', h: 'u', m: 'min',
       netKop: 'Internet', heating: { titel: 'Betrouwbaarheid verwarming sinds 9 maart 2026' }, internet: { titel: 'Betrouwbaarheid internet sinds 9 maart 2026', uitleg: 'Dagen zonder gegevens tellen als storingsvrij. Maximaal één storing per dag; opeenvolgende dagen tellen als één storing. Vanaf 8 december meet Home Assistant: storing = 9.9.9.9, 8.8.8.8 en 1.1.1.1 reageren niet. Daarvoor is een storing aangenomen als 3 of meer mensen die meldden.' },
@@ -139,7 +139,7 @@
       vraag: 'Is the heating working?', bijgewerkt: 'Updated', footer: 'Data from Home Assistant · refreshes every 5 minutes',
       now: 'just now', min: m => `${m} min ago`, uur: u => `${u} h ago`,
       rel: 'System reliability', mtbf: 'MTBF', rel_s: '', mtbf_s: 'mean time between failures', mot_s: '', n_s: '',
-      mot: 'Mean outage time', n: 'Number of outages',
+      mot: 'Median outage time', n: 'Number of outages',
       legUit: 'Red = outage', legOk: 'Green = no outage', legNo: 'Hatched = no data',
       d: 'd', h: 'h', m: 'min',
       netKop: 'Internet', heating: { titel: 'Heating reliability since 9 March 2026' }, internet: { titel: 'Internet reliability since 9 March 2026', uitleg: 'Days without data count as failure-free. At most one outage per day; consecutive days count as one. From 8 December Home Assistant measures it: outage = 9.9.9.9, 8.8.8.8 and 1.1.1.1 all unreachable. Before that, an outage is assumed when 3 or more people reported it.' },
@@ -187,24 +187,29 @@
     return `${Math.round(min)} ${t().m}`;
   }
 
+  function median(a) {
+    const b = [...a].sort((x, y) => x - y), n = b.length;
+    return n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2;
+  }
+
   function stats(S) {
     const [y, m, d] = S.start.split('-').map(Number);
     const start = new Date(y, m - 1, d);
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const nDays = Math.round((today - start) / 864e5) + 1;
     const elapsedMin = Math.max(1, (Date.now() - start) / 6e4);   // tot nu
-    let outages = 0, outMin = 0, prev = false;
+    let outages = 0, outMin = 0, prev = false; const runs = [];
     for (let i = 0; i < nDays; i++) {
       const dt = new Date(y, m - 1, d + i);
       const v = +S.days[key(dt.getFullYear(), dt.getMonth(), dt.getDate())] || 0;
       const out = v > 0;
-      if (out) { outMin += Math.min(v, 1440); if (!prev) outages++; }
+      if (out) { const mv = Math.min(v, 1440); outMin += mv; if (!prev) { outages++; runs.push(0); } runs[runs.length - 1] += mv; }
       prev = out;
     }
     outMin = Math.min(outMin, elapsedMin);
     const up = elapsedMin - outMin;
     return { outages, outMin, rel: 100 * up / elapsedMin,
-             mtbf: outages ? up / outages : null, mot: outages ? outMin / outages : null };
+             mtbf: outages ? up / outages : null, mot: outages ? median(runs) : null };
   }
 
   function renderStats(id) {
