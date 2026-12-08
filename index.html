@@ -87,7 +87,7 @@
   // -------------------------------------------------------------------------
   let last = null;
   const $ = id => document.getElementById(id);
-  const nl = (x, d = 1) => x.toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const nl = (x, d = 2) => x.toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d });
 
   function geleden(s) {
     if (s < 60)   return 'zojuist';
