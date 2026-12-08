@@ -73,11 +73,12 @@
   .cal-raster .dag.geen { background: repeating-linear-gradient(45deg,#eee,#eee 4px,#f8f8f8 4px,#f8f8f8 8px); color: #888; }
   .cal-raster .dag.buiten { background: transparent; opacity: .3; }
   .cal-leg { font-size: .7rem; margin-top: 8px; opacity: .7; }
-  .stats { width: 320px; }
-  .stats h2 { margin: 0 0 8px; font-size: 1rem; }
-  .stat { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #eee; }
-  .stat strong { font-variant-numeric: tabular-nums; }
-  .stats p { font-size: .72rem; line-height: 1.35; opacity: .75; margin: 10px 0 0; }
+  .stats { width: 340px; padding: 18px 20px; }
+  .stats h2 { margin: 0 0 6px; font-size: 1rem; }
+  .stat { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 10px 0; border-bottom: 1px solid #eee; }
+  .stat strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .stat small { display: block; font-size: .68rem; opacity: .6; font-weight: 400; }
+  .stats p { font-size: .72rem; line-height: 1.45; opacity: .75; margin: 14px 0 0; }
 
   footer {
     padding: 14px; text-align: center; font-size: .85rem; color: var(--blauw); opacity: .75;
@@ -110,10 +111,10 @@
     </div>
     <div class="kaart stats">
       <h2 id="st-titel"></h2>
-      <div class="stat"><span id="st-rel-l"></span><strong id="st-rel">–</strong></div>
-      <div class="stat"><span id="st-mtbf-l"></span><strong id="st-mtbf">–</strong></div>
-      <div class="stat"><span id="st-mot-l"></span><strong id="st-mot">–</strong></div>
-      <div class="stat"><span id="st-n-l"></span><strong id="st-n">–</strong></div>
+      <div class="stat"><span><span id="st-rel-l"></span><small id="st-rel-s"></small></span><strong id="st-rel">–</strong></div>
+      <div class="stat"><span><span id="st-mtbf-l"></span><small id="st-mtbf-s"></small></span><strong id="st-mtbf">–</strong></div>
+      <div class="stat"><span><span id="st-mot-l"></span><small id="st-mot-s"></small></span><strong id="st-mot">–</strong></div>
+      <div class="stat"><span><span id="st-n-l"></span><small id="st-n-s"></small></span><strong id="st-n">–</strong></div>
       <p id="st-uitleg"></p>
     </div>
   </div>
@@ -136,7 +137,7 @@
     nl: {
       vraag: 'Werkt de verwarming?', bijgewerkt: 'Bijgewerkt', footer: 'Gegevens van Home Assistant · ververst elke 5 minuten',
       now: 'zojuist', min: m => `${m} min geleden`, uur: u => `${u} uur geleden`,
-      stTitel: 'Betrouwbaarheid sinds 9 maart 2026', rel: 'Betrouwbaarheid', mtbf: 'MTBF (gem. tijd tussen storingen)',
+      stTitel: 'Betrouwbaarheid sinds 9 maart 2026', rel: 'Betrouwbaarheid', mtbf: 'MTBF', rel_s: '', mtbf_s: 'gem. tijd tussen storingen', mot_s: '', n_s: '',
       mot: 'Gem. storingsduur', n: 'Aantal storingen',
       legUit: 'Rood = storing', legOk: 'Groen = geen storing', legNo: 'Gestreept = geen gegevens',
       d: 'd', h: 'u', m: 'min',
@@ -146,7 +147,7 @@
     en: {
       vraag: 'Is the heating working?', bijgewerkt: 'Updated', footer: 'Data from Home Assistant · refreshes every 5 minutes',
       now: 'just now', min: m => `${m} min ago`, uur: u => `${u} h ago`,
-      stTitel: 'Reliability since 9 March 2026', rel: 'System reliability', mtbf: 'MTBF (mean time between failures)',
+      stTitel: 'Reliability since 9 March 2026', rel: 'System reliability', mtbf: 'MTBF', rel_s: '', mtbf_s: 'mean time between failures', mot_s: '', n_s: '',
       mot: 'Mean outage time', n: 'Number of outages',
       legUit: 'Red = outage', legOk: 'Green = no outage', legNo: 'Hatched = no data',
       d: 'd', h: 'h', m: 'min',
@@ -234,6 +235,7 @@
     $('st-titel').textContent = t().stTitel;
     $('st-rel-l').textContent = t().rel; $('st-mtbf-l').textContent = t().mtbf;
     $('st-mot-l').textContent = t().mot; $('st-n-l').textContent = t().n;
+    for (const i of ['rel','mtbf','mot','n']) $(`st-${i}-s`).textContent = t()[`${i}_s`];
     $('st-uitleg').textContent = t().uitleg;
     $('cal-leg').textContent = `${t().legOk} · ${t().legUit} · ${t().legNo}`;
     $('lang-nl').classList.toggle('actief', lang === 'nl');
