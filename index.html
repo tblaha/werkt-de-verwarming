@@ -55,6 +55,29 @@
 
   .storing .bord { background: var(--rood); }
 
+  .lang { background: none; border: 1px solid rgb(255 255 255 / .5); color: var(--wit); border-radius: 4px;
+    padding: 2px 8px; font: inherit; font-size: .8rem; cursor: pointer; margin-right: 14px; }
+  .lang.actief { background: var(--wit); color: var(--blauw); }
+  header .rechts { display: flex; align-items: center; }
+
+  .onder { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; align-items: flex-start; margin-top: 32px; }
+  .kaart { background: var(--wit); border-radius: 8px; padding: 14px 16px; text-align: left; box-shadow: 0 1px 4px rgb(0 0 0 / .15); }
+  .cal { width: 300px; }
+  .cal-kop { display: flex; justify-content: space-between; align-items: center; font-weight: 700; margin-bottom: 8px; }
+  .cal-kop button { background: none; border: 0; color: var(--blauw); font-size: 1.2rem; cursor: pointer; padding: 0 8px; }
+  .cal-kop button:disabled { opacity: .25; cursor: default; }
+  .cal-raster { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; font-size: .8rem; }
+  .cal-raster .wd { font-size: .65rem; opacity: .6; text-transform: uppercase; }
+  .cal-raster .dag { padding: 6px 0; border-radius: 4px; background: #e8f5e9; font-variant-numeric: tabular-nums; }
+  .cal-raster .dag.uit { background: var(--rood); color: var(--wit); font-weight: 700; }
+  .cal-raster .dag.buiten { background: transparent; opacity: .3; }
+  .cal-leg { font-size: .7rem; margin-top: 8px; opacity: .7; }
+  .stats { width: 320px; }
+  .stats h2 { margin: 0 0 8px; font-size: 1rem; }
+  .stat { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #eee; }
+  .stat strong { font-variant-numeric: tabular-nums; }
+  .stats p { font-size: .72rem; line-height: 1.35; opacity: .75; margin: 10px 0 0; }
+
   footer {
     padding: 14px; text-align: center; font-size: .85rem; color: var(--blauw); opacity: .75;
   }
@@ -63,42 +86,166 @@
 <body>
 <header>
   <span>werktdeverwarming</span>
-  <span class="klok" id="klok">--:--</span>
+  <span class="rechts">
+    <button class="lang" id="lang-nl" type="button">NL</button>
+    <button class="lang" id="lang-en" type="button">EN</button>
+    <span class="klok" id="klok">--:--</span>
+  </span>
 </header>
 
 <main id="main">
-  <p class="vraag">Werkt de verwarming?</p>
+  <p class="vraag" id="vraag">Werkt de verwarming?</p>
   <p class="antwoord" id="antwoord">…</p>
   <p class="toelichting" id="toelichting">Even geduld, gegevens worden opgehaald.</p>
   <div class="bord">
     <div><small>ΔT</small><strong id="dt">–</strong></div>
-    <div><small>Bijgewerkt</small><strong id="bijgewerkt">–</strong></div>
+    <div><small id="l-bijgewerkt">Bijgewerkt</small><strong id="bijgewerkt">–</strong></div>
+  </div>
+  <div class="onder">
+    <div class="kaart cal">
+      <div class="cal-kop"><button id="prev" type="button">‹</button><span id="maand"></span><button id="next" type="button">›</button></div>
+      <div class="cal-raster" id="raster"></div>
+      <div class="cal-leg" id="cal-leg"></div>
+    </div>
+    <div class="kaart stats">
+      <h2 id="st-titel"></h2>
+      <div class="stat"><span id="st-rel-l"></span><strong id="st-rel">–</strong></div>
+      <div class="stat"><span id="st-mtbf-l"></span><strong id="st-mtbf">–</strong></div>
+      <div class="stat"><span id="st-mot-l"></span><strong id="st-mot">–</strong></div>
+      <div class="stat"><span id="st-n-l"></span><strong id="st-n">–</strong></div>
+      <p id="st-uitleg"></p>
+    </div>
   </div>
 </main>
 
-<footer>Gegevens van Home Assistant · ververst elke 5 minuten</footer>
+<footer id="footer"></footer>
 
 <script>
   // ---- instellingen -------------------------------------------------------
   const GIST_ID     = '9a352e8456518ecab4a31a475d8ccdbd';
   const THRESHOLD   = 1;               // K: boven deze ΔT brandt de verwarming
+  const CAP         = 15;              // K: hogere waarden worden als ">15" getoond
   const STALE_AFTER = 15 * 60;         // s zonder update => "Geen idee"
   const POLL_EVERY  = 2 * 60 * 1000;   // GitHub API zonder login: 60 verzoeken/uur per IP
+  const STATS_START = '2026-03-09';    // statistieken vanaf deze dag
   // -------------------------------------------------------------------------
+  // "Antwoord" en "toelichting" blijven bewust altijd Nederlands.
+  const T = {
+    nl: {
+      vraag: 'Werkt de verwarming?', bijgewerkt: 'Bijgewerkt', footer: 'Gegevens van Home Assistant · ververst elke 5 minuten',
+      now: 'zojuist', min: m => `${m} min geleden`, uur: u => `${u} uur geleden`,
+      stTitel: 'Betrouwbaarheid sinds 9 maart 2026', rel: 'Betrouwbaarheid', mtbf: 'MTBF (gem. tijd tussen storingen)',
+      mot: 'Gem. storingsduur', n: 'Aantal storingen',
+      legUit: 'Rood = storing', legOk: 'Groen = geen storing gemeld/gemeten',
+      d: 'd', h: 'u', m: 'min',
+      uitleg: 'Dagen zonder gegevens tellen als storingsvrij. Maximaal één storing per dag; storingen op opeenvolgende dagen tellen als één storing. Gegevens vanaf 9 november komen van een Kamstrup Multical 403; tussen 9 maart en 8 november is een storing aangenomen als 3 of meer mensen die meldden.',
+      wd: ['ma','di','wo','do','vr','za','zo'], loc: 'nl-NL', laden: 'Laden…'
+    },
+    en: {
+      vraag: 'Is the heating working?', bijgewerkt: 'Updated', footer: 'Data from Home Assistant · refreshes every 5 minutes',
+      now: 'just now', min: m => `${m} min ago`, uur: u => `${u} h ago`,
+      stTitel: 'Reliability since 9 March 2026', rel: 'System reliability', mtbf: 'MTBF (mean time between failures)',
+      mot: 'Mean outage time', n: 'Number of outages',
+      legUit: 'Red = outage', legOk: 'Green = no outage reported/measured',
+      d: 'd', h: 'h', m: 'min',
+      uitleg: 'Days without data count as failure-free. At most one failure per day; failures on consecutive days count as one outage. Data from 9 November onwards comes from a Kamstrup Multical 403 heat meter; between 9 March and 8 November an outage is assumed when 3 or more people reported it.',
+      wd: ['Mo','Tu','We','Th','Fr','Sa','Su'], loc: 'en-GB', laden: 'Loading…'
+    }
+  };
+  let lang = localStorage.getItem('lang') || ((navigator.language || '').toLowerCase().startsWith('nl') ? 'nl' : 'en');
+  const t = () => T[lang];
+
   let last = null;
+  let days = {};            // 'yyyy-mm-dd' -> minuten storing
+  let view = new Date();    // maand in beeld
   const $ = id => document.getElementById(id);
-  const nl = (x, d = 2) => x.toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const num = (x, d = 2) => x.toLocaleString(t().loc, { minimumFractionDigits: d, maximumFractionDigits: d });
+  const pad = n => String(n).padStart(2, '0');
+  const key = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
 
   function geleden(s) {
-    if (s < 60)   return 'zojuist';
-    if (s < 3600) return `${Math.floor(s / 60)} min geleden`;
-    const u = Math.floor(s / 3600);
-    return `${u} uur geleden`;
+    if (s < 60)   return t().now;
+    if (s < 3600) return t().min(Math.floor(s / 60));
+    return t().uur(Math.floor(s / 3600));
   }
+
+  function dur(min) {
+    if (min >= 1440) return `${num(min / 1440, 1)} ${t().d}`;
+    if (min >= 60)   return `${num(min / 60, 1)} ${t().h}`;
+    return `${Math.round(min)} ${t().m}`;
+  }
+
+  function stats() {
+    const [y, m, d] = STATS_START.split('-').map(Number);
+    const start = new Date(y, m - 1, d);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const nDays = Math.round((today - start) / 864e5) + 1;
+    const elapsedMin = (Date.now() - start) / 6e4;          // tot nu
+    let outages = 0, outMin = 0, prev = false;
+    for (let i = 0; i < nDays; i++) {
+      const dt = new Date(y, m - 1, d + i);
+      const v = +days[key(dt.getFullYear(), dt.getMonth(), dt.getDate())] || 0;
+      const out = v > 0;
+      if (out) { outMin += Math.min(v, 1440); if (!prev) outages++; }
+      prev = out;
+    }
+    outMin = Math.min(outMin, elapsedMin);
+    const up = elapsedMin - outMin;
+    return { outages, outMin, rel: 100 * up / elapsedMin,
+             mtbf: outages ? up / outages : null, mot: outages ? outMin / outages : null };
+  }
+
+  function renderStats() {
+    const s = stats();
+    $('st-rel').textContent  = `${num(s.rel, 2)} %`;
+    $('st-mtbf').textContent = s.mtbf == null ? '–' : dur(s.mtbf);
+    $('st-mot').textContent  = s.mot == null ? '–' : dur(s.mot);
+    $('st-n').textContent    = s.outages;
+  }
+
+  function renderCal() {
+    const y = view.getFullYear(), m = view.getMonth();
+    $('maand').textContent = new Date(y, m, 1).toLocaleDateString(t().loc, { month: 'long', year: 'numeric' });
+    const first = (new Date(y, m, 1).getDay() + 6) % 7;     // maandag = 0
+    const len = new Date(y, m + 1, 0).getDate();
+    const start = new Date(STATS_START), now = new Date();
+    $('prev').disabled = y === start.getFullYear() && m <= start.getMonth();
+    $('next').disabled = y === now.getFullYear() && m >= now.getMonth();
+    let h = t().wd.map(w => `<div class="wd">${w}</div>`).join('');
+    for (let i = 0; i < first; i++) h += '<div></div>';
+    for (let d = 1; d <= len; d++) {
+      const date = new Date(y, m, d);
+      const v = +days[key(y, m, d)] || 0;
+      const inRange = date >= new Date(STATS_START) && date <= now;
+      const cls = !inRange ? 'dag buiten' : v > 0 ? 'dag uit' : 'dag';
+      h += `<div class="${cls}"${v > 0 ? ` title="${v} min"` : ''}>${d}</div>`;
+    }
+    $('raster').innerHTML = h;
+  }
+
+  function applyLang() {
+    document.documentElement.lang = lang;
+    $('vraag').textContent = t().vraag;
+    $('l-bijgewerkt').textContent = t().bijgewerkt;
+    $('footer').textContent = t().footer;
+    $('st-titel').textContent = t().stTitel;
+    $('st-rel-l').textContent = t().rel; $('st-mtbf-l').textContent = t().mtbf;
+    $('st-mot-l').textContent = t().mot; $('st-n-l').textContent = t().n;
+    $('st-uitleg').textContent = t().uitleg;
+    $('cal-leg').textContent = `${t().legOk} · ${t().legUit}`;
+    $('lang-nl').classList.toggle('actief', lang === 'nl');
+    $('lang-en').classList.toggle('actief', lang === 'en');
+    renderCal(); renderStats(); render();
+  }
+  function setLang(l) { lang = l; localStorage.setItem('lang', l); applyLang(); }
+  $('lang-nl').onclick = () => setLang('nl');
+  $('lang-en').onclick = () => setLang('en');
+  $('prev').onclick = () => { view = new Date(view.getFullYear(), view.getMonth() - 1, 1); renderCal(); };
+  $('next').onclick = () => { view = new Date(view.getFullYear(), view.getMonth() + 1, 1); renderCal(); };
 
   function render() {
     const nu = new Date();
-    $('klok').textContent = nu.toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
+    $('klok').textContent = nu.toLocaleTimeString(t().loc, { hour: '2-digit', minute: '2-digit' });
 
     if (!last) return;
     const age = Math.max(0, Math.round(nu / 1000 - last.updated));
@@ -110,22 +257,45 @@
     $('toelichting').textContent = stale
       ? 'Geen actuele gegevens. Er is mogelijk een storing.'
       : aan ? 'De verwarming brandt.' : 'De verwarming staat uit.';
-    $('dt').textContent = `${nl(last.value)} K`;
+    $('dt').textContent = last.value > CAP ? `>${CAP} K` : `${num(last.value)} K`;
     $('bijgewerkt').textContent = geleden(age);
-    document.title = `Werkt de verwarming? ${$('antwoord').textContent}`;
+    document.title = `${t().vraag} ${$('antwoord').textContent}`;
+  }
+
+  // Dagbestanden heating-yyyy-mm-dd.json bevatten de minuten storing (getal, of {"minutes": n}).
+  function parseMinutes(txt) {
+    try {
+      const j = JSON.parse(txt);
+      const v = typeof j === 'object' && j !== null ? (j.minutes ?? j.minuten ?? j.outage_minutes) : j;
+      return +v || 0;
+    } catch (e) { return 0; }
   }
 
   async function poll() {
     try {
       const r = await fetch(`https://api.github.com/gists/${GIST_ID}`, { cache: 'no-cache' });
       if (r.ok) {
-        const s = JSON.parse((await r.json()).files['status.json'].content);
+        const g = await r.json();
+        const s = JSON.parse(g.files['status.json'].content);
         last = { value: +s.value, updated: +s.updated };
+        const next = {};
+        await Promise.all(Object.entries(g.files).map(async ([name, f]) => {
+          const m = /^heating-(\d{4}-\d{2}-\d{2})\.json$/.exec(name);
+          if (!m) return;
+          let txt = f.content;
+          if (f.truncated || txt == null) {
+            try { txt = await (await fetch(f.raw_url, { cache: 'no-cache' })).text(); } catch (e) { return; }
+          }
+          next[m[1]] = parseMinutes(txt);
+        }));
+        days = next;
+        renderCal(); renderStats();
       }
     } catch (e) { /* laatste stand houden; staleness vangt het op */ }
     render();
   }
 
+  applyLang();
   poll();
   setInterval(poll, POLL_EVERY);
   setInterval(render, 5000);
