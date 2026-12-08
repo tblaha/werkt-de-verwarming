@@ -120,7 +120,7 @@
   const STALE_AFTER = 15 * 60;         // s zonder update => "Geen idee"
   const POLL_EVERY  = 2 * 60 * 1000;   // GitHub API zonder login: 60 verzoeken/uur per IP
   const KAMSTRUP_START = '2026-11-09'; // vanaf hier betekent een ontbrekend dagbestand: geen storing
-  const INTERNET_START = '2026-12-08'; // internetmonitoring begint op deze dag
+  const INTERNET_START = '2026-12-08'; // vanaf hier meet Home Assistant; daarvoor: crowdsourced
   // -------------------------------------------------------------------------
   // "Antwoord" en "toelichting" blijven bewust altijd Nederlands.
   const T = {
@@ -131,7 +131,7 @@
       mot: 'Gem. storingsduur', n: 'Aantal storingen',
       legUit: 'Rood = storing', legOk: 'Groen = geen storing', legNo: 'Gestreept = geen gegevens',
       d: 'd', h: 'u', m: 'min',
-      netKop: 'Internet', heating: { titel: 'Betrouwbaarheid verwarming sinds 9 maart 2026' }, internet: { titel: 'Betrouwbaarheid internet sinds 8 december 2026', uitleg: 'Een internetstoring is gemeten als 9.9.9.9, 8.8.8.8 en 1.1.1.1 tegelijk niet reageren. Tijdens een storing kan Home Assistant niets doorgeven; de minuten komen pas na herstel binnen, dus de meest recente dagen kunnen nog oplopen. Dagen zonder gegevens tellen als storingsvrij, ook als Home Assistant zelf uitviel. Maximaal één storing per dag; storingen op opeenvolgende dagen tellen als één storing.' },
+      netKop: 'Internet', heating: { titel: 'Betrouwbaarheid verwarming sinds 9 maart 2026' }, internet: { titel: 'Betrouwbaarheid internet sinds 9 maart 2026', uitleg: 'Dagen zonder gegevens tellen als storingsvrij. Maximaal één storing per dag; opeenvolgende dagen tellen als één storing. Vanaf 8 december meet Home Assistant: storing = 9.9.9.9, 8.8.8.8 en 1.1.1.1 reageren niet. Daarvoor is een storing aangenomen als 3 of meer mensen die meldden.' },
       uitleg: 'Dagen zonder gegevens tellen als storingsvrij. Maximaal één storing per dag; storingen op opeenvolgende dagen tellen als één storing. Gegevens vanaf 9 november komen van een Kamstrup Multical 403; tussen 9 maart en 8 november is een storing aangenomen als 3 of meer mensen die meldden.',
       wd: ['ma','di','wo','do','vr','za','zo'], loc: 'nl-NL', laden: 'Laden…'
     },
@@ -142,7 +142,7 @@
       mot: 'Mean outage time', n: 'Number of outages',
       legUit: 'Red = outage', legOk: 'Green = no outage', legNo: 'Hatched = no data',
       d: 'd', h: 'h', m: 'min',
-      netKop: 'Internet', heating: { titel: 'Heating reliability since 9 March 2026' }, internet: { titel: 'Internet reliability since 8 December 2026', uitleg: 'An internet outage is recorded when 9.9.9.9, 8.8.8.8 and 1.1.1.1 all fail to respond at the same time. During an outage Home Assistant cannot report anything; the minutes arrive only after recovery, so the most recent days can still go up. Days without data count as outage-free, even if Home Assistant itself was down. At most one outage per day; outages on consecutive days count as one outage.' },
+      netKop: 'Internet', heating: { titel: 'Heating reliability since 9 March 2026' }, internet: { titel: 'Internet reliability since 9 March 2026', uitleg: 'Days without data count as failure-free. At most one outage per day; consecutive days count as one. From 8 December Home Assistant measures it: outage = 9.9.9.9, 8.8.8.8 and 1.1.1.1 all unreachable. Before that, an outage is assumed when 3 or more people reported it.' },
       uitleg: 'Days without data count as failure-free. At most one failure per day; failures on consecutive days count as one outage. Data from 9 November onwards comes from a Kamstrup Multical 403 heat meter; between 9 March and 8 November an outage is assumed when 3 or more people reported it.',
       wd: ['Mo','Tu','We','Th','Fr','Sa','Su'], loc: 'en-GB', laden: 'Loading…'
     }
@@ -153,7 +153,7 @@
   let last = null;
   const SETS = {
     heating:  { file: 'heating',  start: '2026-03-09',   noDataBefore: KAMSTRUP_START, days: {}, view: new Date() },
-    internet: { file: 'internet', start: INTERNET_START, noDataBefore: null,           days: {}, view: new Date() }
+    internet: { file: 'internet', start: '2026-03-09',   noDataBefore: INTERNET_START,          days: {}, view: new Date() }
   };
   const $ = id => document.getElementById(id);
   const num = (x, d = 2) => x.toLocaleString(t().loc, { minimumFractionDigits: d, maximumFractionDigits: d });
