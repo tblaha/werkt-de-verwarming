@@ -16,6 +16,7 @@ concurrency:
 jobs:
   verwerk:
     runs-on: ubuntu-latest
+    environment: gist
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
