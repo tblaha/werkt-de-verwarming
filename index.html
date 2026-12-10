@@ -40,13 +40,13 @@
     padding: 24px;
   }
   .vraag {
-    margin: 0; font-size: clamp(1.6rem, 5vw, 3rem); font-weight: 700;
+    margin: 0; font-size: clamp(1.2rem, 3.5vw, 2rem); font-weight: 700;
   }
   .antwoord {
-    margin: .1em 0 .15em; line-height: 1;
-    font-size: clamp(5rem, min(32vw, 30vh), 22rem); font-weight: 900; letter-spacing: -.03em;
+    margin: .05em 0 .1em; line-height: 1;
+    font-size: clamp(3rem, 12vw, 7rem); font-weight: 900; letter-spacing: -.03em;
   }
-  .toelichting { margin: 0; font-size: clamp(1.1rem, 3vw, 1.6rem); font-weight: 600; }
+  .toelichting { margin: 0; font-size: clamp(1rem, 2.5vw, 1.3rem); font-weight: 600; }
 
   .bord {
     margin-top: 32px; display: inline-flex; gap: 0; overflow: hidden;
@@ -107,12 +107,15 @@
   .lift-tab thead th { font-size: .68rem; text-transform: uppercase; opacity: .6; letter-spacing: .06em; font-weight: 400; }
   .lift-tab td small { display: block; font-size: .68rem; opacity: .6; }
 
-  .lift-knoppen { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 14px auto 12px; max-width: 760px; }
-  .lift-knop { flex: 1 1 200px; max-width: 250px; border: 0; border-radius: 8px; padding: 12px 14px; cursor: pointer;
-    font: inherit; font-weight: 700; font-size: .95rem; color: var(--wit); background: var(--rood); }
-  .lift-knop.weer { background: var(--teal); }
+  .lift-knoppen { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: flex-start; margin: 14px auto 12px; max-width: 760px; }
+  .lift-item { flex: 1 1 200px; max-width: 250px; }
+  .lift-knop { width: 100%; border: 2px solid var(--blauw); border-radius: 8px; padding: 12px 14px; cursor: pointer;
+    font: inherit; font-weight: 700; font-size: .95rem; color: var(--blauw); background: var(--wit); }
+  .lift-knop.uit { background: var(--rood); border-color: var(--rood); color: var(--wit); }
   .lift-knop small { display: block; font-weight: 500; font-size: .72rem; opacity: .9; margin-top: 2px; }
   .lift-knop:disabled { opacity: .5; cursor: default; }
+  .lift-bel { margin: 6px 0 0; font-size: .8rem; font-weight: 600; color: var(--rood); }
+  .lift-bel a { color: inherit; }
   .lift-bericht { margin: 0 0 8px; font-size: .9rem; font-weight: 600; min-height: 1.2em; }
   .lift-bericht.fout { color: var(--rood); }
 
@@ -142,15 +145,15 @@
 
 <main id="main">
   <h2 class="hoofd" id="kop-status"></h2>
-  <p class="vraag" id="vraag">Werkt de verwarming?</p>
+  <p class="vraag" id="vraag"></p>
   <p class="antwoord" id="antwoord">…</p>
-  <p class="toelichting" id="toelichting">Even geduld, gegevens worden opgehaald.</p>
+  <p class="toelichting" id="toelichting"></p>
   <div class="bord">
     <div><small>ΔT</small><strong id="dt">–</strong></div>
     <div><small id="l-bijgewerkt">Bijgewerkt</small><strong id="bijgewerkt">–</strong></div>
   </div>
   <div class="lift-live" id="lift-live">
-    <p class="vraag2" id="lift-vraag">Werken de liften?</p>
+    <p class="vraag2" id="lift-vraag"></p>
     <p class="antwoord2" id="lift-antwoord">–</p>
     <div class="lift-knoppen" id="lift-knoppen"></div>
     <p class="lift-bericht" id="lift-bericht" role="status" aria-live="polite"></p>
@@ -191,7 +194,6 @@
     { id: 'dienstlift', nl: 'Dienstlift', en: 'Service lift', kort: { nl: 'D', en: 'S' } }
   ];
   // -------------------------------------------------------------------------
-  // "Antwoord" en "toelichting" blijven bewust altijd Nederlands.
   const T = {
     nl: {
       vraag: 'Werkt de verwarming?', bijgewerkt: 'Bijgewerkt', footer: 'Gegevens van Home Assistant · ververst elke 5 minuten',
@@ -202,9 +204,12 @@
       d: 'd', h: 'u', m: 'min',
       kopStatus: 'Huidige status', kopStats: 'Statistieken', heatKop: 'Statistieken verwarming', netKop: 'Internet', heating: { titel: 'Betrouwbaarheid verwarming sinds 9 maart 2026' }, internet: { titel: 'Betrouwbaarheid internet sinds 9 maart 2026', uitleg: 'Dagen zonder gegevens tellen als storingsvrij. Maximaal één storing per dag; opeenvolgende dagen tellen als één storing. Vanaf 8 december meet Home Assistant: storing = 9.9.9.9, 8.8.8.8 en 1.1.1.1 reageren niet. Daarvoor is een storing aangenomen als 3 of meer mensen die meldden.' },
       uitleg: 'Dagen zonder gegevens tellen als storingsvrij. Maximaal één storing per dag; storingen op opeenvolgende dagen tellen als één storing. Vanaf 9 november wordt een storing aangenomen als ΔT, gemeten door een Kamstrup Multical 403, lager is dan 2 K; tussen 9 maart en 8 november is een storing aangenomen als 3 of meer mensen die meldden.',
-      wd: ['ma','di','wo','do','vr','za','zo'], loc: 'nl-NL', laden: 'Laden…',
-      kStoring: n => `Storing ${n} melden`, kWeer: n => `${n} werkt weer melden`, kGemeld: 'Gemeld, dank je',
-      kTeller: (n, d) => `${n} van ${d} meldingen`, bedankt: 'Bedankt! Je melding is verstuurd. De status wordt binnen ongeveer 10 minuten bijgewerkt.',
+      wd: ['ma','di','wo','do','vr','za','zo'], loc: 'nl-NL', laden: 'Laden…', ja: 'Ja', nee: 'Nee',
+      wacht: 'Even geduld, gegevens worden opgehaald.', geenData: 'Geen actuele gegevens. Er is mogelijk een storing.', aan: 'De verwarming brandt.', uit: 'De verwarming staat uit.',
+      liftAlle: 'Alle drie de liften zijn buiten dienst.', liftOk: 'Alle liften werken.', liftEen: n => `${n} is buiten dienst.`, liftMeer: (a, b) => `${a} en ${b} zijn buiten dienst.`,
+kUit: n => `${n}: storing!`, kOk: n => `${n}: werkt!`, kKlikFix: 'klik om te melden dat hij weer werkt', kKlikKapot: 'klik om een storing te melden',
+      kBel: 'bel SkyLift op', kGemeld: 'Gemeld, dank je',
+      kTeller: n => `${n} ${n === 1 ? 'storingsmelding' : 'storingsmeldingen'}`, bedankt: 'Bedankt! Je melding is verstuurd. De status wordt binnen ongeveer 10 minuten bijgewerkt.',
       fout: 'Versturen is niet gelukt. Controleer je internetverbinding en probeer het opnieuw.', liftKop: 'Liften', liftVraag: 'Werken de liften?', liftUpd: 'Laatste melding',
       liften: { titel: 'Betrouwbaarheid liften sinds 1 december 2026', uitleg: 'Storingen worden gemeld door bewoners met de knoppen hierboven: een lift gaat op storing na 3 meldingen binnen een half uur en weer in dienst na één melding dat hij werkt. Dagen zonder melding tellen als storingsvrij. Elke lift wordt apart geteld: maximaal één storing per lift per dag; opeenvolgende dagen tellen als één storing.' },
       legLift: 'Rood streepje = lift buiten dienst (1 · 2 · D)', legLiftAlle: 'Rood vak = alle drie buiten dienst'
@@ -218,9 +223,12 @@
       d: 'd', h: 'h', m: 'min',
       kopStatus: 'Current status', kopStats: 'Statistics', heatKop: 'Heating statistics', netKop: 'Internet', heating: { titel: 'Heating reliability since 9 March 2026' }, internet: { titel: 'Internet reliability since 9 March 2026', uitleg: 'Days without data count as failure-free. At most one outage per day; consecutive days count as one. From 8 December Home Assistant measures it: outage = 9.9.9.9, 8.8.8.8 and 1.1.1.1 all unreachable. Before that, an outage is assumed when 3 or more people reported it.' },
       uitleg: 'Days without data count as failure-free. At most one failure per day; failures on consecutive days count as one outage. From 9 November a heating outage is assumed when ΔT, measured by a Kamstrup Multical 403 heat meter, is below 2 K; between 9 March and 8 November an outage is assumed when 3 or more people reported it.',
-      wd: ['Mo','Tu','We','Th','Fr','Sa','Su'], loc: 'en-GB', laden: 'Loading…',
-      kStoring: n => `Report ${n} outage`, kWeer: n => `Report ${n} working again`, kGemeld: 'Reported, thanks',
-      kTeller: (n, d) => `${n} of ${d} reports`, bedankt: 'Thanks! Your report has been sent. The status updates within about 10 minutes.',
+      wd: ['Mo','Tu','We','Th','Fr','Sa','Su'], loc: 'en-GB', laden: 'Loading…', ja: 'Yes', nee: 'No',
+      wacht: 'One moment, fetching data.', geenData: 'No current data. There may be an outage.', aan: 'The heating is on.', uit: 'The heating is off.',
+      liftAlle: 'All three lifts are out of service.', liftOk: 'All lifts are working.', liftEen: n => `${n} is out of service.`, liftMeer: (a, b) => `${a} and ${b} are out of service.`,
+kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report fixed', kKlikKapot: 'click to report broken',
+      kBel: 'please call SkyLift at', kGemeld: 'Reported, thanks',
+      kTeller: n => `${n} outage ${n === 1 ? 'report' : 'reports'}`, bedankt: 'Thanks! Your report has been sent. The status updates within about 10 minutes.',
       fout: 'Sending failed. Check your internet connection and try again.', liftKop: 'Lifts', liftVraag: 'Are the lifts working?', liftUpd: 'Last report',
       liften: { titel: 'Lift reliability since 1 December 2026', uitleg: 'Outages are reported by residents with the buttons above: a lift is marked out of service after 3 reports within half an hour, and back in service after one report that it works. Days without a report count as failure-free. Each lift is counted separately: at most one outage per lift per day; consecutive days count as one outage.' },
       legLift: 'Red bar = lift out of service (1 · 2 · S)', legLiftAlle: 'Red cell = all three out of service'
@@ -358,6 +366,7 @@
   function applyLang() {
     document.documentElement.lang = lang;
     $('vraag').textContent = t().vraag;
+    if (!last) { $('antwoord').textContent = '…'; $('toelichting').textContent = t().wacht; }
     $('l-bijgewerkt').textContent = t().bijgewerkt;
     $('footer').textContent = t().footer;
     $('kop-status').textContent = t().kopStatus;
@@ -402,17 +411,14 @@
     const aan = last.value > THRESHOLD;
 
     $('main').className = stale ? 'storing' : '';
-    $('antwoord').textContent   = stale ? '?' : aan ? 'Ja' : 'Nee';
-    $('toelichting').textContent = stale
-      ? 'Geen actuele gegevens. Er is mogelijk een storing.'
-      : aan ? 'De verwarming brandt.' : 'De verwarming staat uit.';
+    $('antwoord').textContent   = stale ? '?' : aan ? t().ja : t().nee;
+    $('toelichting').textContent = stale ? t().geenData : aan ? t().aan : t().uit;
     $('dt').textContent = last.value > CAP ? `>${CAP} K` : `${num(last.value)} K`;
     $('bijgewerkt').textContent = geleden(age);
     document.title = `${t().vraag} ${$('antwoord').textContent}`;
   }
 
-  // Live liftstatus. "Nee" alleen als alle drie de liften buiten dienst zijn.
-  // Antwoord en toelichting blijven, net als bij de verwarming, altijd Nederlands.
+  // Live liftstatus. "Nee" zodra één lift buiten dienst is.
   function renderLiftLive() {
     const box = $('lift-live');
     const werkt = l => !(liftLive && liftLive[l.id] && liftLive[l.id].working === false);
@@ -420,14 +426,14 @@
     if (!liftLive) { $('lift-antwoord').textContent = '…'; return; }
     const uit = LIFTS.filter(l => !werkt(l));
     const alle = uit.length === LIFTS.length;
-    box.className = alle ? 'lift-live alle-uit' : 'lift-live';
-    $('lift-antwoord').textContent = alle ? 'Nee' : 'Ja';
-    const namen = uit.map(l => l.nl);
+    box.className = uit.length ? 'lift-live alle-uit' : 'lift-live';
+    $('lift-antwoord').textContent = uit.length ? t().nee : t().ja;
+    const namen = uit.map(l => liftNaam(l));
     $('lift-toel').textContent =
-        alle ? 'Alle drie de liften zijn buiten dienst.'
-      : uit.length === 0 ? 'Alle liften werken.'
-      : uit.length === 1 ? `${namen[0]} is buiten dienst.`
-      : `${namen.slice(0, -1).join(', ')} en ${namen[namen.length - 1]} zijn buiten dienst.`;
+        alle ? t().liftAlle
+      : uit.length === 0 ? t().liftOk
+      : uit.length === 1 ? t().liftEen(namen[0])
+      : t().liftMeer(namen.slice(0, -1).join(', '), namen[namen.length - 1]);
     const u = Math.max(0, ...LIFTS.map(l => +(liftLive[l.id] || {}).updated || 0));
     const dt = u ? new Date(u * 1000) : null;
     $('lift-upd').textContent = dt && !isNaN(dt)
@@ -435,16 +441,19 @@
       : '';
   }
 
-  // Drie knoppen, één per lift: "storing melden" als hij werkt, "werkt weer melden" als hij uit staat.
+  // Drie knoppen, één per lift: rood met "storing!" als hij uit staat (klik = werkt weer melden), anders neutraal.
   const opslag = {   // localStorage kan ontbreken of weigeren (privémodus)
     get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }
   };
   for (const l of LIFTS) {
+    const w = document.createElement('div'); w.className = 'lift-item';
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'lift-knop'; b.id = `knop-${l.id}`;
     b.onclick = () => meldLift(l, b.dataset.status);
-    $('lift-knoppen').appendChild(b);
+    const bel = document.createElement('p'); bel.className = 'lift-bel'; bel.id = `bel-${l.id}`; bel.hidden = true;
+    w.append(b, bel);
+    $('lift-knoppen').appendChild(w);
   }
   function renderLiftKnoppen(werkt) {
     for (const l of LIFTS) {
@@ -453,10 +462,13 @@
       const n = ok && liftLive && liftLive[l.id] ? (liftLive[l.id].reports || []).length : 0;
       const gemeld = (+opslag.get(`meld:${l.id}:${status}`) || 0) + OPNIEUW > Date.now();
       b.dataset.status = status;
-      b.className = ok ? 'lift-knop' : 'lift-knop weer';
+      b.className = ok ? 'lift-knop' : 'lift-knop uit';
       b.disabled = gemeld || b.dataset.bezig === '1';
-      b.innerHTML = `${ok ? t().kStoring(naam) : t().kWeer(naam)}${gemeld ? `<small>${t().kGemeld}</small>`
-        : n > 0 ? `<small>${t().kTeller(n, 3)}</small>` : ''}`;
+      const klik = gemeld ? t().kGemeld : ok ? t().kKlikKapot : t().kKlikFix;
+      b.innerHTML = `${ok ? t().kOk(naam) : t().kUit(naam)}<small>${klik}</small>${ok && n > 0 ? `<small>${t().kTeller(n)}</small>` : ''}`;
+      const bel = $(`bel-${l.id}`);
+      bel.hidden = ok;
+      bel.innerHTML = `${t().kBel} <a href="tel:+31885051505">+31 88 505 1505</a>`;
     }
     $('lift-bericht').textContent = liftBericht ? liftBericht.tekst() : '';
     $('lift-bericht').className = liftBericht && liftBericht.soort === 'fout' ? 'lift-bericht fout' : 'lift-bericht';
