@@ -116,6 +116,9 @@
   .lift-bericht { margin: 0 0 8px; font-size: .9rem; font-weight: 600; min-height: 1.2em; }
   .lift-bericht.fout { color: var(--rood); }
 
+  .hoofd { margin: 0 0 18px; padding-bottom: 8px; width: min(100%, 760px); font-size: clamp(1rem, 2.5vw, 1.2rem);
+    text-transform: uppercase; letter-spacing: .12em; border-bottom: 2px solid var(--blauw); }
+  #kop-stats { margin-top: 64px; }
   .sectie { margin: 44px 0 0; font-size: clamp(1.3rem, 3.5vw, 1.8rem); font-weight: 700; }
 
   footer {
@@ -138,6 +141,7 @@
 </header>
 
 <main id="main">
+  <h2 class="hoofd" id="kop-status"></h2>
   <p class="vraag" id="vraag">Werkt de verwarming?</p>
   <p class="antwoord" id="antwoord">…</p>
   <p class="toelichting" id="toelichting">Even geduld, gegevens worden opgehaald.</p>
@@ -153,11 +157,13 @@
     <p class="toel2" id="lift-toel"></p>
     <p class="upd2" id="lift-upd"></p>
   </div>
+  <h2 class="hoofd" id="kop-stats"></h2>
+  <h3 class="sectie" id="heat-kop"></h3>
   <div id="sec-heating"></div>
-  <h2 class="sectie" id="net-kop"></h2>
-  <div id="sec-internet"></div>
-  <h2 class="sectie" id="lift-kop"></h2>
+  <h3 class="sectie" id="lift-kop"></h3>
   <div id="sec-liften"></div>
+  <h3 class="sectie" id="net-kop"></h3>
+  <div id="sec-internet"></div>
 </main>
 
 <footer id="footer"></footer>
@@ -194,7 +200,7 @@
       mot: 'Mediane storingsduur', n: 'Aantal storingen',
       legUit: 'Rood = storing', legOk: 'Licht = geen storing', legNo: 'Gestreept = geen gegevens',
       d: 'd', h: 'u', m: 'min',
-      netKop: 'Internet', heating: { titel: 'Betrouwbaarheid verwarming sinds 9 maart 2026' }, internet: { titel: 'Betrouwbaarheid internet sinds 9 maart 2026', uitleg: 'Dagen zonder gegevens tellen als storingsvrij. Maximaal één storing per dag; opeenvolgende dagen tellen als één storing. Vanaf 8 december meet Home Assistant: storing = 9.9.9.9, 8.8.8.8 en 1.1.1.1 reageren niet. Daarvoor is een storing aangenomen als 3 of meer mensen die meldden.' },
+      kopStatus: 'Huidige status', kopStats: 'Statistieken', heatKop: 'Statistieken verwarming', netKop: 'Internet', heating: { titel: 'Betrouwbaarheid verwarming sinds 9 maart 2026' }, internet: { titel: 'Betrouwbaarheid internet sinds 9 maart 2026', uitleg: 'Dagen zonder gegevens tellen als storingsvrij. Maximaal één storing per dag; opeenvolgende dagen tellen als één storing. Vanaf 8 december meet Home Assistant: storing = 9.9.9.9, 8.8.8.8 en 1.1.1.1 reageren niet. Daarvoor is een storing aangenomen als 3 of meer mensen die meldden.' },
       uitleg: 'Dagen zonder gegevens tellen als storingsvrij. Maximaal één storing per dag; storingen op opeenvolgende dagen tellen als één storing. Vanaf 9 november wordt een storing aangenomen als ΔT, gemeten door een Kamstrup Multical 403, lager is dan 2 K; tussen 9 maart en 8 november is een storing aangenomen als 3 of meer mensen die meldden.',
       wd: ['ma','di','wo','do','vr','za','zo'], loc: 'nl-NL', laden: 'Laden…',
       kStoring: n => `Storing ${n} melden`, kWeer: n => `${n} werkt weer melden`, kGemeld: 'Gemeld, dank je',
@@ -210,7 +216,7 @@
       mot: 'Median outage time', n: 'Number of outages',
       legUit: 'Red = outage', legOk: 'Light = no outage', legNo: 'Hatched = no data',
       d: 'd', h: 'h', m: 'min',
-      netKop: 'Internet', heating: { titel: 'Heating reliability since 9 March 2026' }, internet: { titel: 'Internet reliability since 9 March 2026', uitleg: 'Days without data count as failure-free. At most one outage per day; consecutive days count as one. From 8 December Home Assistant measures it: outage = 9.9.9.9, 8.8.8.8 and 1.1.1.1 all unreachable. Before that, an outage is assumed when 3 or more people reported it.' },
+      kopStatus: 'Current status', kopStats: 'Statistics', heatKop: 'Heating statistics', netKop: 'Internet', heating: { titel: 'Heating reliability since 9 March 2026' }, internet: { titel: 'Internet reliability since 9 March 2026', uitleg: 'Days without data count as failure-free. At most one outage per day; consecutive days count as one. From 8 December Home Assistant measures it: outage = 9.9.9.9, 8.8.8.8 and 1.1.1.1 all unreachable. Before that, an outage is assumed when 3 or more people reported it.' },
       uitleg: 'Days without data count as failure-free. At most one failure per day; failures on consecutive days count as one outage. From 9 November a heating outage is assumed when ΔT, measured by a Kamstrup Multical 403 heat meter, is below 2 K; between 9 March and 8 November an outage is assumed when 3 or more people reported it.',
       wd: ['Mo','Tu','We','Th','Fr','Sa','Su'], loc: 'en-GB', laden: 'Loading…',
       kStoring: n => `Report ${n} outage`, kWeer: n => `Report ${n} working again`, kGemeld: 'Reported, thanks',
@@ -354,6 +360,9 @@
     $('vraag').textContent = t().vraag;
     $('l-bijgewerkt').textContent = t().bijgewerkt;
     $('footer').textContent = t().footer;
+    $('kop-status').textContent = t().kopStatus;
+    $('kop-stats').textContent = t().kopStats;
+    $('heat-kop').textContent = t().heatKop;
     $('net-kop').textContent = t().netKop;
     $('lift-kop').textContent = t().liftKop;
     $('lift-vraag').textContent = t().liftVraag;
