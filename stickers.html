@@ -29,7 +29,7 @@
 <div class="instel">
   <strong>Liftstickers</strong> — print deze pagina en hang elke sticker bij de juiste lift.
   <div id="waarschuwing"></div>
-  <label>Adres van meld.html:<br><input id="basis" type="url"></label><button id="maak" type="button">Vernieuw</button>
+  <label>Adres van de website:<br><input id="basis" type="url"></label><button id="maak" type="button">Vernieuw</button>
 </div>
 <div class="vel" id="vel"></div>
 
@@ -40,8 +40,8 @@
     { id: 'dienstlift', nl: 'Dienstlift', en: 'Service lift' }
   ];
   const $ = id => document.getElementById(id);
-  // Standaard: meld.html in dezelfde map als deze pagina
-  $('basis').value = new URL('meld.html', location.href).href;
+  // Standaard: de hoofdpagina in dezelfde map als deze pagina
+  $('basis').value = new URL('./', location.href).href;
 
   function maak() {
     const basis = $('basis').value.trim();
@@ -49,7 +49,7 @@
       : '<p class="let">Let op: dit is geen openbaar https-adres. Open deze pagina vanaf de echte website, of vul het adres hierboven in.</p>';
     if (typeof qrcode !== 'function') { $('vel').textContent = 'QR-bibliotheek niet geladen (geen internet?).'; return; }
     $('vel').innerHTML = LIFTS.map(l => {
-      const url = `${basis}?lift=${l.id}`;
+      const url = basis;
       const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
       return `<div class="sticker">
         <div class="band">${l.nl}</div>

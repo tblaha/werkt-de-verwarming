@@ -1,129 +1,190 @@
 #!/usr/bin/env python3
-"""Verwerkt liftmeldingen van bewoners.
+"""Verwerkt liftmeldingen van bewoners en schrijft het resultaat naar de gist.
 
 Draait elke 5 minuten als GitHub Action (.github/workflows/liften.yml):
-  1. haalt nieuwe meldingen op van het ntfy-topic (meld.html stuurt ze daarheen),
-  2. past de regels toe (DREMPEL meldingen "kapot" zonder pauze > VENSTER -> storing;
-     1 melding "werkt" -> storing voorbij),
-  3. schrijft liften.json in de repo. De website leest dat bestand.
+  1. haalt nieuwe meldingen op van het ntfy-topic (de knoppen op index.html sturen ze daarheen),
+  2. past de regels toe: DREMPEL meldingen "kapot" zonder pauze > VENSTER -> storing
+     (vanaf de eerste melding van de reeks); 1 melding "werkt" -> storing voorbij,
+  3. schrijft naar de gist, in hetzelfde formaat als heating/internet:
+       <lift>-jjjj-mm-dd.json  {"outage_minutes": n}   minuten storing op die dag (Europe/Amsterdam)
+       <lift>-status.json      {"working": true, "updated": ..., "reports": [...], ...}
 
 Een melding is een ntfy-bericht met tekst "<lift> <status>", bv. "lift1 kapot".
-Geen tokens of geheimen nodig: ntfy is openbaar, en de Action commit met GITHUB_TOKEN.
+Nodig: omgevingsvariabelen NTFY_TOPIC en GIST_TOKEN (classic token met scope 'gist').
 """
+import datetime as dt
 import json
 import os
 import sys
 import time
 import urllib.request
+from zoneinfo import ZoneInfo
 
 TOPIC = os.environ.get("NTFY_TOPIC", "")
 NTFY = os.environ.get("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
-BESTAND = os.environ.get("LIFTEN_BESTAND", "liften.json")
+GIST_ID = os.environ.get("GIST_ID", "9a352e8456518ecab4a31a475d8ccdbd")
+GIST_API = os.environ.get("GIST_API", "https://api.github.com").rstrip("/")
+TOKEN = os.environ.get("GIST_TOKEN", "")
+TZ = ZoneInfo("Europe/Amsterdam")
 LIFTS = ["lift1", "lift2", "dienstlift"]
 DREMPEL = 3
-VENSTER = 30 * 60          # s: meldingen vervallen na zoveel stilte
-ONTHOUD_IDS = 200          # laatst verwerkte ntfy-ids (tegen dubbel verwerken)
+VENSTER = 30 * 60      # s: losse meldingen vervallen na zoveel stilte
+ONTHOUD_IDS = 100      # laatst verwerkte ntfy-ids per lift (tegen dubbel tellen)
 
 
-def leeg():
-    return {
-        "drempel": DREMPEL,
-        "venster_min": VENSTER // 60,
-        "updated": None,
-        "liften": {l: {"werkt": True, "meldingen": []} for l in LIFTS},
-        "storingen": [],               # {"lift", "van", "tot"} in Unix-seconden; tot = null: nog bezig
-        "ntfy": {"tot": 0, "ids": []}, # waar we gebleven zijn
-    }
+# ---- gist ------------------------------------------------------------------
+def gist(method, body=None):
+    req = urllib.request.Request(
+        f"{GIST_API}/gists/{GIST_ID}", method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={"Authorization": f"Bearer {TOKEN}", "Accept": "application/vnd.github+json",
+                 "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read().decode())
 
 
-def laad():
-    try:
-        with open(BESTAND, encoding="utf-8") as f:
-            s = json.load(f)
-    except FileNotFoundError:
-        return leeg()
-    basis = leeg()
-    for k, v in basis.items():
-        s.setdefault(k, v)
-    for l in LIFTS:
-        s["liften"].setdefault(l, {"werkt": True, "meldingen": []})
-    return s
+def lees_bestanden(g):
+    """Inhoud van de lift-bestanden in de gist (afgekapte bestanden via raw_url)."""
+    uit = {}
+    for naam, f in g.get("files", {}).items():
+        if not naam.split("-")[0] in LIFTS:
+            continue
+        txt = f.get("content")
+        if f.get("truncated") or txt is None:
+            with urllib.request.urlopen(f["raw_url"], timeout=30) as r:
+                txt = r.read().decode()
+        try:
+            uit[naam] = json.loads(txt)
+        except ValueError:
+            pass
+    return uit
 
 
-def haal_berichten(s):
-    """Nieuwe berichten van ntfy, oud -> nieuw. ntfy bewaart berichten ~12 uur."""
-    vanaf = s["ntfy"]["tot"]
+# ---- ntfy ------------------------------------------------------------------
+def haal_berichten(vanaf):
     since = str(max(0, vanaf - 60)) if vanaf else "12h"   # kleine overlap; ids voorkomen dubbel tellen
-    url = f"{NTFY}/{TOPIC}/json?poll=1&since={since}"
-    with urllib.request.urlopen(url, timeout=30) as r:
+    with urllib.request.urlopen(f"{NTFY}/{TOPIC}/json?poll=1&since={since}", timeout=30) as r:
         regels = r.read().decode("utf-8").splitlines()
-    gezien = set(s["ntfy"]["ids"])
     uit = []
     for regel in regels:
         try:
             m = json.loads(regel)
         except ValueError:
             continue
-        if m.get("event") == "message" and m.get("id") not in gezien:
+        if m.get("event") == "message":
             uit.append(m)
     uit.sort(key=lambda m: (m.get("time", 0), m.get("id", "")))
     return uit
 
 
-def vervallen(L, t):
-    if L["meldingen"] and t - L["meldingen"][-1] > VENSTER:
-        L["meldingen"] = []
+# ---- tijd ------------------------------------------------------------------
+def dag(t):
+    return dt.datetime.fromtimestamp(t, TZ).date()
 
 
-def verwerk(s, lift, status, t):
-    L = s["liften"][lift]
-    vervallen(L, t)
-    if status == "kapot":
-        if not L["werkt"]:
-            return
-        L["meldingen"].append(t)
-        if len(L["meldingen"]) >= DREMPEL:
-            # storing begint bij de eerste melding van de reeks
-            s["storingen"].append({"lift": lift, "van": L["meldingen"][0], "tot": None})
-            L["werkt"] = False
-            L["meldingen"] = []
-    elif status == "werkt":
-        L["meldingen"] = []
-        if not L["werkt"]:
-            L["werkt"] = True
-            for st in s["storingen"]:
-                if st["lift"] == lift and st["tot"] is None:
-                    st["tot"] = max(t, st["van"])
+def per_dag(van, tot):
+    """Minuten van [van, tot) per lokale dag: {date: minuten}."""
+    uit, a = {}, van
+    while a < tot:
+        d = dag(a)
+        eind = min(tot, int(dt.datetime.combine(d + dt.timedelta(days=1), dt.time(), TZ).timestamp()))
+        uit[d] = uit.get(d, 0) + (eind - a) / 60
+        a = eind
+    return uit
+
+
+# ---- verwerking ------------------------------------------------------------
+class Liften:
+    def __init__(self, bestanden):
+        self.bestanden = bestanden          # huidige gist-inhoud
+        self.schrijf = {}                   # naam -> inhoud (dict) die we wegschrijven
+        self.status = {}
+        for l in LIFTS:
+            s = dict(bestanden.get(f"{l}-status.json") or {})
+            s.setdefault("working", True)
+            s.setdefault("updated", None)
+            s.setdefault("reports", [])
+            s.setdefault("outage_since", None)
+            s.setdefault("outage_base_minutes", 0)
+            s.setdefault("ntfy", {"until": 0, "ids": []})
+            self.status[l] = s
+
+    def dagminuten(self, l, d):
+        naam = f"{l}-{d.isoformat()}.json"
+        inh = self.schrijf.get(naam) or self.bestanden.get(naam) or {}
+        return float(inh.get("outage_minutes", 0)) if isinstance(inh, dict) else float(inh or 0)
+
+    def schrijf_storing(self, l, tot):
+        """Dagbestanden voor de lopende storing van l, tot tijdstip tot."""
+        s = self.status[l]
+        van = s["outage_since"]
+        for d, m in per_dag(van, max(tot, van + 1)).items():
+            basis = s["outage_base_minutes"] if d == dag(van) else 0
+            self.schrijf[f"{l}-{d.isoformat()}.json"] = {"outage_minutes": max(1, round(basis + m))}
+
+    @staticmethod
+    def vervallen(s, t):
+        if s["reports"] and t - s["reports"][-1] > VENSTER:
+            s["reports"] = []
+
+    def melding(self, l, status, t):
+        s = self.status[l]
+        self.vervallen(s, t)
+        if status == "kapot" and s["working"]:
+            s["reports"].append(t)
+            if len(s["reports"]) >= DREMPEL:
+                van = s["reports"][0]
+                s.update(working=False, reports=[], outage_since=van,
+                         outage_base_minutes=round(self.dagminuten(l, dag(van))))
+        elif status == "werkt":
+            s["reports"] = []
+            if not s["working"]:
+                self.schrijf_storing(l, t)
+                s.update(working=True, outage_since=None, outage_base_minutes=0)
 
 
 def main():
-    if not TOPIC:
-        sys.exit("NTFY_TOPIC ontbreekt")
-    s = laad()
-    voor = json.dumps({k: v for k, v in s.items() if k != "updated"}, sort_keys=True)
+    if not TOPIC or not TOKEN:
+        sys.exit("NTFY_TOPIC en GIST_TOKEN zijn nodig")
+    bestanden = lees_bestanden(gist("GET"))
+    L = Liften(bestanden)
+    voor = {l: json.dumps({k: v for k, v in s.items() if k != "updated"}, sort_keys=True)
+            for l, s in L.status.items()}
 
-    berichten = haal_berichten(s)
+    vanaf = min(s["ntfy"]["until"] for s in L.status.values())
+    berichten = haal_berichten(vanaf)
+    n = 0
     for m in berichten:
         delen = str(m.get("message", "")).strip().lower().split()
-        t = int(m.get("time", 0))
-        if len(delen) == 2 and delen[0] in LIFTS and delen[1] in ("kapot", "werkt"):
-            verwerk(s, delen[0], delen[1], t)
-        s["ntfy"]["tot"] = max(s["ntfy"]["tot"], t)
+        if len(delen) != 2 or delen[0] not in LIFTS or delen[1] not in ("kapot", "werkt"):
+            continue
+        l, t = delen[0], int(m.get("time", 0))
+        s = L.status[l]
+        if m.get("id") in s["ntfy"]["ids"] or t < s["ntfy"]["until"] - 60:
+            continue
+        L.melding(l, delen[1], t)
+        s["ntfy"]["until"] = max(s["ntfy"]["until"], t)
         s["ntfy"]["ids"] = (s["ntfy"]["ids"] + [m["id"]])[-ONTHOUD_IDS:]
+        n += 1
 
     nu = int(time.time())
-    for l in LIFTS:
-        vervallen(s["liften"][l], nu)
+    for l, s in L.status.items():
+        L.vervallen(s, nu)
+        if not s["working"]:
+            L.schrijf_storing(l, nu)        # lopende storing: dagbestanden bijwerken
+        if (json.dumps({k: v for k, v in s.items() if k != "updated"}, sort_keys=True) != voor[l]
+                or f"{l}-status.json" not in bestanden):
+            s["updated"] = nu
+            L.schrijf[f"{l}-status.json"] = s
 
-    na = json.dumps({k: v for k, v in s.items() if k != "updated"}, sort_keys=True)
-    if na == voor:
-        print(f"{len(berichten)} bericht(en), geen wijziging")
+    # alleen bestanden die echt anders zijn
+    wijzig = {naam: {"content": json.dumps(inh, separators=(",", ":"))}
+              for naam, inh in L.schrijf.items() if inh != bestanden.get(naam)}
+    if not wijzig:
+        print(f"{n} melding(en) verwerkt, niets te schrijven")
         return
-    s["updated"] = nu
-    with open(BESTAND, "w", encoding="utf-8") as f:
-        json.dump(s, f, ensure_ascii=False, indent=1)
-        f.write("\n")
-    print(f"{len(berichten)} bericht(en) verwerkt, {BESTAND} bijgewerkt")
+    gist("PATCH", {"files": wijzig})
+    print(f"{n} melding(en) verwerkt, geschreven: {', '.join(sorted(wijzig))}")
 
 
 if __name__ == "__main__":

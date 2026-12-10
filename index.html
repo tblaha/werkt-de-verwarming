@@ -104,8 +104,14 @@
   .lift-tab thead th { font-size: .68rem; text-transform: uppercase; opacity: .6; letter-spacing: .06em; font-weight: 400; }
   .lift-tab td small { display: block; font-size: .68rem; opacity: .6; }
 
-  .meld { display: inline-block; margin-top: 22px; padding: 12px 22px; border-radius: 8px; background: var(--rood); color: var(--wit);
-    font-weight: 700; text-decoration: none; }
+  .lift-knoppen { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 14px auto 12px; max-width: 760px; }
+  .lift-knop { flex: 1 1 200px; max-width: 250px; border: 0; border-radius: 8px; padding: 12px 14px; cursor: pointer;
+    font: inherit; font-weight: 700; font-size: .95rem; color: var(--wit); background: var(--rood); }
+  .lift-knop.weer { background: var(--teal); }
+  .lift-knop small { display: block; font-weight: 500; font-size: .72rem; opacity: .9; margin-top: 2px; }
+  .lift-knop:disabled { opacity: .5; cursor: default; }
+  .lift-bericht { margin: 0 0 8px; font-size: .9rem; font-weight: 600; min-height: 1.2em; }
+  .lift-bericht.fout { color: var(--rood); }
 
   .sectie { margin: 44px 0 0; font-size: clamp(1.3rem, 3.5vw, 1.8rem); font-weight: 700; }
 
@@ -132,9 +138,11 @@
     <div><small>ΔT</small><strong id="dt">–</strong></div>
     <div><small id="l-bijgewerkt">Bijgewerkt</small><strong id="bijgewerkt">–</strong></div>
   </div>
-  <div class="lift-live" id="lift-live" hidden>
+  <div class="lift-live" id="lift-live">
     <p class="vraag2" id="lift-vraag">Werken de liften?</p>
     <p class="antwoord2" id="lift-antwoord">–</p>
+    <div class="lift-knoppen" id="lift-knoppen"></div>
+    <p class="lift-bericht" id="lift-bericht" role="status" aria-live="polite"></p>
     <p class="toel2" id="lift-toel"></p>
     <p class="upd2" id="lift-upd"></p>
   </div>
@@ -143,7 +151,6 @@
   <div id="sec-internet"></div>
   <h2 class="sectie" id="lift-kop"></h2>
   <div id="sec-liften"></div>
-  <p><a class="meld" href="meld.html" id="meld-link">Liftstoring melden</a></p>
 </main>
 
 <footer id="footer"></footer>
@@ -158,9 +165,13 @@
   const KAMSTRUP_START = '2026-11-09'; // vanaf hier betekent een ontbrekend dagbestand: geen storing
   const INTERNET_START = '2026-12-08'; // vanaf hier meet Home Assistant; daarvoor: crowdsourced
   const LIFT_START     = '2026-12-01'; // begin liftregistratie (meldingen van bewoners)
-  // Liften. Gegevens staan in liften.json in deze repo (niet in de gist). Dat bestand wordt
-  // elke 5 minuten bijgewerkt door .github/workflows/liften.yml uit de meldingen via meld.html.
-  // 'id' is de sleutel in liften.json; volgorde = volgorde op de pagina.
+  // Liften. De knoppen sturen "<lift> kapot|werkt" naar het ntfy-topic hieronder. De GitHub Action
+  // .github/workflows/liften.yml verwerkt die elke 5 minuten en schrijft naar de gist:
+  //   <lift>-jjjj-mm-dd.json  {"outage_minutes": n}     (zoals heating/internet)
+  //   <lift>-status.json      {"working": true, "reports": [...], "updated": ...}
+  // 'id' is de lift-naam in die bestanden; volgorde = volgorde op de pagina.
+  const NTFY_URL = 'https://ntfy.sh/balpol3-liften-oPJDhGYJfWBev4nQ';   // zelfde topic als in liften.yml
+  const OPNIEUW  = 30 * 60 * 1000;   // zelfde melding van dit apparaat pas na 30 min opnieuw
   const LIFTS = [
     { id: 'lift1',      nl: 'Lift 1',     en: 'Lift 1',       kort: { nl: '1', en: '1' } },
     { id: 'lift2',      nl: 'Lift 2',     en: 'Lift 2',       kort: { nl: '2', en: '2' } },
@@ -179,8 +190,10 @@
       netKop: 'Internet', heating: { titel: 'Betrouwbaarheid verwarming sinds 9 maart 2026' }, internet: { titel: 'Betrouwbaarheid internet sinds 9 maart 2026', uitleg: 'Dagen zonder gegevens tellen als storingsvrij. Maximaal één storing per dag; opeenvolgende dagen tellen als één storing. Vanaf 8 december meet Home Assistant: storing = 9.9.9.9, 8.8.8.8 en 1.1.1.1 reageren niet. Daarvoor is een storing aangenomen als 3 of meer mensen die meldden.' },
       uitleg: 'Dagen zonder gegevens tellen als storingsvrij. Maximaal één storing per dag; storingen op opeenvolgende dagen tellen als één storing. Vanaf 9 november wordt een storing aangenomen als ΔT, gemeten door een Kamstrup Multical 403, lager is dan 2 K; tussen 9 maart en 8 november is een storing aangenomen als 3 of meer mensen die meldden.',
       wd: ['ma','di','wo','do','vr','za','zo'], loc: 'nl-NL', laden: 'Laden…',
-      meld: 'Liftstoring melden', liftKop: 'Liften', liftVraag: 'Werken de liften?', liftUpd: 'Laatste melding',
-      liften: { titel: 'Betrouwbaarheid liften sinds 1 december 2026', uitleg: 'Storingen worden gemeld door bewoners: een lift gaat op storing na 3 meldingen binnen een half uur en weer in dienst na één melding dat hij werkt. Dagen zonder melding tellen als storingsvrij. Elke lift wordt apart geteld: maximaal één storing per lift per dag; opeenvolgende dagen tellen als één storing.' },
+      kStoring: n => `Storing ${n} melden`, kWeer: n => `${n} werkt weer melden`, kGemeld: 'Gemeld, dank je',
+      kTeller: (n, d) => `${n} van ${d} meldingen`, bedankt: 'Bedankt! Je melding is verstuurd. De status wordt binnen ongeveer 10 minuten bijgewerkt.',
+      fout: 'Versturen is niet gelukt. Controleer je internetverbinding en probeer het opnieuw.', liftKop: 'Liften', liftVraag: 'Werken de liften?', liftUpd: 'Laatste melding',
+      liften: { titel: 'Betrouwbaarheid liften sinds 1 december 2026', uitleg: 'Storingen worden gemeld door bewoners met de knoppen hierboven: een lift gaat op storing na 3 meldingen binnen een half uur en weer in dienst na één melding dat hij werkt. Dagen zonder melding tellen als storingsvrij. Elke lift wordt apart geteld: maximaal één storing per lift per dag; opeenvolgende dagen tellen als één storing.' },
       legLift: 'Rood streepje = lift buiten dienst (1 · 2 · D)', legLiftAlle: 'Rood vak = alle drie buiten dienst'
     },
     en: {
@@ -193,8 +206,10 @@
       netKop: 'Internet', heating: { titel: 'Heating reliability since 9 March 2026' }, internet: { titel: 'Internet reliability since 9 March 2026', uitleg: 'Days without data count as failure-free. At most one outage per day; consecutive days count as one. From 8 December Home Assistant measures it: outage = 9.9.9.9, 8.8.8.8 and 1.1.1.1 all unreachable. Before that, an outage is assumed when 3 or more people reported it.' },
       uitleg: 'Days without data count as failure-free. At most one failure per day; failures on consecutive days count as one outage. From 9 November a heating outage is assumed when ΔT, measured by a Kamstrup Multical 403 heat meter, is below 2 K; between 9 March and 8 November an outage is assumed when 3 or more people reported it.',
       wd: ['Mo','Tu','We','Th','Fr','Sa','Su'], loc: 'en-GB', laden: 'Loading…',
-      meld: 'Report a lift problem', liftKop: 'Lifts', liftVraag: 'Are the lifts working?', liftUpd: 'Last report',
-      liften: { titel: 'Lift reliability since 1 December 2026', uitleg: 'Outages are reported by residents: a lift is marked out of service after 3 reports within half an hour, and back in service after one report that it works. Days without a report count as failure-free. Each lift is counted separately: at most one outage per lift per day; consecutive days count as one outage.' },
+      kStoring: n => `Report ${n} outage`, kWeer: n => `Report ${n} working again`, kGemeld: 'Reported, thanks',
+      kTeller: (n, d) => `${n} of ${d} reports`, bedankt: 'Thanks! Your report has been sent. The status updates within about 10 minutes.',
+      fout: 'Sending failed. Check your internet connection and try again.', liftKop: 'Lifts', liftVraag: 'Are the lifts working?', liftUpd: 'Last report',
+      liften: { titel: 'Lift reliability since 1 December 2026', uitleg: 'Outages are reported by residents with the buttons above: a lift is marked out of service after 3 reports within half an hour, and back in service after one report that it works. Days without a report count as failure-free. Each lift is counted separately: at most one outage per lift per day; consecutive days count as one outage.' },
       legLift: 'Red bar = lift out of service (1 · 2 · S)', legLiftAlle: 'Red cell = all three out of service'
     }
   };
@@ -208,7 +223,8 @@
     // liften: days[k] = { lift1: min, lift2: min, dienstlift: min }
     liften:   { file: 'liften',   start: LIFT_START,     noDataBefore: null, lifts: true,     days: {}, view: new Date() }
   };
-  let liftLive = null;   // inhoud van liften.json
+  let liftLive = null;   // { lift1: {working, reports, updated}, ... } uit <lift>-status.json in de gist
+  let liftBericht = null;   // { soort: 'ok'|'fout', tekst: () => string }
   const liftNaam = (l, taal = lang) => l[taal];
   // minuten per dag voor één lift, in hetzelfde formaat als heating/internet
   const liftDays = l => Object.fromEntries(Object.entries(SETS.liften.days).map(([k, o]) => [k, +o[l.id] || 0]));
@@ -334,7 +350,6 @@
     $('net-kop').textContent = t().netKop;
     $('lift-kop').textContent = t().liftKop;
     $('lift-vraag').textContent = t().liftVraag;
-    $('meld-link').textContent = t().meld;
     for (const id of Object.keys(SETS)) {
       const S = SETS[id];
       $(`${id}-st-titel`).textContent = t()[id].titel;
@@ -384,9 +399,10 @@
   // Antwoord en toelichting blijven, net als bij de verwarming, altijd Nederlands.
   function renderLiftLive() {
     const box = $('lift-live');
-    if (!liftLive) { box.hidden = true; return; }
-    box.hidden = false;
-    const uit = LIFTS.filter(l => liftLive[l.id] === false);
+    const werkt = l => !(liftLive && liftLive[l.id] && liftLive[l.id].working === false);
+    renderLiftKnoppen(werkt);
+    if (!liftLive) { $('lift-antwoord').textContent = '…'; return; }
+    const uit = LIFTS.filter(l => !werkt(l));
     const alle = uit.length === LIFTS.length;
     box.className = alle ? 'lift-live alle-uit' : 'lift-live';
     $('lift-antwoord').textContent = alle ? 'Nee' : 'Ja';
@@ -396,12 +412,52 @@
       : uit.length === 0 ? 'Alle liften werken.'
       : uit.length === 1 ? `${namen[0]} is buiten dienst.`
       : `${namen.slice(0, -1).join(', ')} en ${namen[namen.length - 1]} zijn buiten dienst.`;
-    // 'updated' mag een Unix-tijd (s) of een datum/tijd-tekst zijn, bv. "2026-12-09T08:15"
-    const u = liftLive.updated;
-    const dt = u == null ? null : typeof u === 'number' ? new Date(u * 1000) : new Date(u);
+    const u = Math.max(0, ...LIFTS.map(l => +(liftLive[l.id] || {}).updated || 0));
+    const dt = u ? new Date(u * 1000) : null;
     $('lift-upd').textContent = dt && !isNaN(dt)
       ? `${t().liftUpd}: ${dt.toLocaleString(t().loc, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
       : '';
+  }
+
+  // Drie knoppen, één per lift: "storing melden" als hij werkt, "werkt weer melden" als hij uit staat.
+  const opslag = {   // localStorage kan ontbreken of weigeren (privémodus)
+    get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+  for (const l of LIFTS) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'lift-knop'; b.id = `knop-${l.id}`;
+    b.onclick = () => meldLift(l, b.dataset.status);
+    $('lift-knoppen').appendChild(b);
+  }
+  function renderLiftKnoppen(werkt) {
+    for (const l of LIFTS) {
+      const b = $(`knop-${l.id}`), ok = werkt(l), status = ok ? 'kapot' : 'werkt';
+      const naam = liftNaam(l);
+      const n = ok && liftLive && liftLive[l.id] ? (liftLive[l.id].reports || []).length : 0;
+      const gemeld = (+opslag.get(`meld:${l.id}:${status}`) || 0) + OPNIEUW > Date.now();
+      b.dataset.status = status;
+      b.className = ok ? 'lift-knop' : 'lift-knop weer';
+      b.disabled = gemeld || b.dataset.bezig === '1';
+      b.innerHTML = `${ok ? t().kStoring(naam) : t().kWeer(naam)}${gemeld ? `<small>${t().kGemeld}</small>`
+        : n > 0 ? `<small>${t().kTeller(n, 3)}</small>` : ''}`;
+    }
+    $('lift-bericht').textContent = liftBericht ? liftBericht.tekst() : '';
+    $('lift-bericht').className = liftBericht && liftBericht.soort === 'fout' ? 'lift-bericht fout' : 'lift-bericht';
+  }
+  async function meldLift(l, status) {
+    const b = $(`knop-${l.id}`);
+    b.dataset.bezig = '1'; render();
+    try {
+      const r = await fetch(NTFY_URL, { method: 'POST', body: `${l.id} ${status}` });
+      if (!r.ok) throw new Error(r.status);
+      opslag.set(`meld:${l.id}:${status}`, String(Date.now()));
+      liftBericht = { soort: 'ok', tekst: () => t().bedankt };
+    } catch (e) {
+      liftBericht = { soort: 'fout', tekst: () => t().fout };
+    }
+    b.dataset.bezig = '';
+    render();
   }
 
   // Dagbestanden heating-yyyy-mm-dd.json en internet-yyyy-mm-dd.json bevatten de minuten storing (getal, of {"minutes": n}).
@@ -413,37 +469,6 @@
     } catch (e) { return 0; }
   }
 
-  // Storingen {lift, van, tot} (Unix-s; tot = null: nog bezig) -> minuten per lift per lokale dag
-  function liftDagen(storingen) {
-    const dagen = {}, nu = Date.now();
-    for (const st of storingen || []) {
-      if (!LIFTS.some(l => l.id === st.lift)) continue;
-      let a = st.van * 1000;
-      const b = st.tot == null ? nu : st.tot * 1000;
-      while (a < b) {
-        const d = new Date(a), k = key(d.getFullYear(), d.getMonth(), d.getDate());
-        const eind = Math.min(b, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime());
-        const o = dagen[k] || (dagen[k] = {});
-        o[st.lift] = (o[st.lift] || 0) + Math.max(1, Math.round((eind - a) / 6e4));
-        a = eind;
-      }
-    }
-    return dagen;
-  }
-
-  async function pollLiften() {
-    try {
-      const r = await fetch(`liften.json?t=${Date.now()}`, { cache: 'no-store' });
-      if (!r.ok) return;
-      const d = await r.json();
-      liftLive = { updated: d.updated };
-      for (const l of LIFTS) liftLive[l.id] = d.liften && d.liften[l.id] ? d.liften[l.id].werkt !== false : true;
-      SETS.liften.days = liftDagen(d.storingen);
-      renderCal('liften'); renderStats('liften');
-    } catch (e) { /* vorige stand houden */ }
-    render();
-  }
-
   async function poll() {
     try {
       const r = await fetch(`https://api.github.com/gists/${GIST_ID}`, { cache: 'no-cache' });
@@ -451,8 +476,13 @@
         const g = await r.json();
         const s = JSON.parse(g.files['status.json'].content);
         last = { value: +s.value, updated: +s.updated };
-        const next = { heating: {}, internet: {} };
+        const next = { heating: {}, internet: {} }, liftDag = {}, live = {};
+        const ids = LIFTS.map(l => l.id).join('|');
         await Promise.all(Object.entries(g.files).map(async ([name, f]) => {
+          const ls = new RegExp(`^(${ids})-status\\.json$`).exec(name);
+          if (ls) { try { live[ls[1]] = JSON.parse(f.content); } catch (e) {} return; }
+          const ld = new RegExp(`^(${ids})-(\\d{4}-\\d{2}-\\d{2})\\.json$`).exec(name);
+          if (ld) { (liftDag[ld[2]] || (liftDag[ld[2]] = {}))[ld[1]] = parseMinutes(f.content); return; }
           const m = /^(heating|internet)-(\d{4}-\d{2}-\d{2})\.json$/.exec(name);
           if (!m) return;
           let txt = f.content;
@@ -462,15 +492,16 @@
           next[m[1]][m[2]] = parseMinutes(txt);
         }));
         for (const id of Object.keys(next)) { SETS[id].days = next[id]; renderCal(id); renderStats(id); }
+        SETS.liften.days = liftDag; liftLive = live;
+        renderCal('liften'); renderStats('liften');
       }
     } catch (e) { /* laatste stand houden; staleness vangt het op */ }
     render();
   }
 
   applyLang();
-  poll(); pollLiften();
+  poll();
   setInterval(poll, POLL_EVERY);
-  setInterval(pollLiften, POLL_EVERY);   // eigen bestand op GitHub Pages: telt niet mee voor de API-limiet
   setInterval(render, 5000);
 </script>
 </body>
