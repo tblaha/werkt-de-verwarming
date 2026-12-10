@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liftstoring melden</title>
+<meta name="theme-color" content="#4f7a7b">
+<meta name="robots" content="noindex">
+<style>
+  :root { --geel: #c4d8d4; --blauw: #3b4749; --teal: #4f7a7b; --wit: #ffffff; --rood: #db0029; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; background: var(--geel); color: var(--blauw);
+    font-family: Frutiger, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  header { background: var(--teal); color: var(--wit); display: flex; justify-content: space-between; align-items: center;
+    padding: 14px clamp(16px, 4vw, 40px); font-weight: 700; letter-spacing: .02em; }
+  header a { color: inherit; text-decoration: none; }
+  header .tag { font-weight: 400; font-size: .8rem; opacity: .85; margin-left: 12px; letter-spacing: .08em; }
+  .lang { background: none; border: 1px solid rgb(255 255 255 / .5); color: var(--wit); border-radius: 4px;
+    padding: 2px 8px; font: inherit; font-size: .8rem; cursor: pointer; margin-left: 6px; }
+  .lang.actief { background: var(--wit); color: var(--blauw); }
+
+  main { flex: 1; width: 100%; max-width: 460px; margin: 0 auto; padding: 32px 20px; text-align: center; }
+  h1 { margin: 0 0 6px; font-size: clamp(1.8rem, 7vw, 2.6rem); }
+  .stand { margin: 0 0 28px; font-weight: 600; min-height: 1.4em; }
+  .stand.uit { color: var(--rood); }
+
+  .knop { display: block; width: 100%; border: 0; border-radius: 10px; padding: 22px 16px; margin: 0 0 14px;
+    font: inherit; font-size: 1.35rem; font-weight: 800; cursor: pointer; color: var(--wit); text-decoration: none; }
+  .knop small { display: block; font-size: .8rem; font-weight: 500; opacity: .85; margin-top: 4px; }
+  .knop.kapot { background: var(--rood); }
+  .knop.werkt { background: var(--teal); }
+  .knop.kies  { background: var(--blauw); }
+  .knop:disabled { opacity: .45; cursor: default; }
+
+  .bericht { margin: 18px 0 0; padding: 14px 16px; border-radius: 8px; background: var(--wit); font-weight: 600; text-align: left; }
+  .bericht:empty { display: none; }
+  .bericht.fout { border-left: 5px solid var(--rood); }
+  .bericht.ok { border-left: 5px solid var(--teal); }
+  .uitleg { margin-top: 28px; font-size: .8rem; line-height: 1.5; opacity: .75; }
+  footer { padding: 14px; text-align: center; font-size: .85rem; }
+  footer a { color: var(--blauw); }
+</style>
+</head>
+<body>
+<header>
+  <a href="./"><span>werktdeverwarming<span class="tag">BalPol 3</span></span></a>
+  <span><button class="lang" id="lang-nl" type="button">NL</button><button class="lang" id="lang-en" type="button">EN</button></span>
+</header>
+
+<main>
+  <h1 id="titel"></h1>
+  <p class="stand" id="stand"></p>
+  <div id="knoppen"></div>
+  <p class="bericht" id="bericht" role="status" aria-live="polite"></p>
+  <p class="uitleg" id="uitleg"></p>
+</main>
+
+<footer><a href="./" id="terug"></a></footer>
+
+<script>
+  // ---- instellingen -------------------------------------------------------
+  // Webhook-URL van Home Assistant (Nabu Casa-cloudhook of je eigen externe adres):
+  //   https://hooks.nabu.casa/....   of   https://jouw-ha.example.nl/api/webhook/<liften_webhook_id>
+  const HA_WEBHOOK = 'https://VUL-IN/api/webhook/VUL-IN';
+  const GIST_ID    = '9a352e8456518ecab4a31a475d8ccdbd';
+  const OPNIEUW    = 30 * 60 * 1000;   // zelfde melding van dit apparaat pas na 30 min opnieuw
+  const LIFTS = [
+    { id: 'lift1',      nl: 'Lift 1',     en: 'Lift 1' },
+    { id: 'lift2',      nl: 'Lift 2',     en: 'Lift 2' },
+    { id: 'dienstlift', nl: 'Dienstlift', en: 'Service lift' }
+  ];
+  // -------------------------------------------------------------------------
+  const T = {
+    nl: {
+      kies: 'Welke lift?', kapot: 'Werkt niet', kapot_s: 'De lift is buiten dienst',
+      werkt: 'Werkt weer', werkt_s: 'De lift doet het weer',
+      standOk: 'Werkt volgens de laatste meldingen.', standUit: 'Staat als buiten dienst gemeld.',
+      teller: (n, d) => `${n} van ${d} meldingen ontvangen. Bij ${d} gaat de lift op storing.`,
+      bedankt: 'Bedankt! Je melding is verstuurd.', al: m => `Je hebt dit al gemeld. Over ${m} min kun je het opnieuw melden.`,
+      fout: 'Versturen is niet gelukt. Controleer je internetverbinding en probeer het opnieuw.',
+      uitleg: d => `Een lift gaat op storing na ${d} meldingen "werkt niet" binnen een half uur. Eén melding "werkt weer" is genoeg om hem weer vrij te geven. Meld alleen wat je zelf ziet.`,
+      terug: '← Terug naar het overzicht', loc: 'nl-NL'
+    },
+    en: {
+      kies: 'Which lift?', kapot: 'Not working', kapot_s: 'The lift is out of service',
+      werkt: 'Working again', werkt_s: 'The lift works again',
+      standOk: 'Working according to the latest reports.', standUit: 'Reported as out of service.',
+      teller: (n, d) => `${n} of ${d} reports received. At ${d} the lift is marked as out of service.`,
+      bedankt: 'Thanks! Your report has been sent.', al: m => `You already reported this. You can report again in ${m} min.`,
+      fout: 'Sending failed. Check your internet connection and try again.',
+      uitleg: d => `A lift is marked out of service after ${d} "not working" reports within half an hour. One "working again" report is enough to clear it. Only report what you see yourself.`,
+      terug: '← Back to the overview', loc: 'en-GB'
+    }
+  };
+  const $ = id => document.getElementById(id);
+  const opslag = {   // localStorage kan ontbreken of weigeren (privémodus)
+    get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+  let lang = opslag.get('lang') || ((navigator.language || '').toLowerCase().startsWith('nl') ? 'nl' : 'en');
+  const t = () => T[lang];
+  const lift = LIFTS.find(l => l.id === new URLSearchParams(location.search).get('lift'));
+  let live = null, bericht = null;   // bericht = { soort: 'ok'|'fout', tekst: () => string }
+
+  function render() {
+    document.documentElement.lang = lang;
+    $('lang-nl').classList.toggle('actief', lang === 'nl');
+    $('lang-en').classList.toggle('actief', lang === 'en');
+    $('terug').textContent = t().terug;
+    const drempel = (live && +live.drempel) || 3;
+    $('uitleg').textContent = t().uitleg(drempel);
+
+    if (!lift) {   // geen lift in de link: laat kiezen
+      $('titel').textContent = t().kies;
+      $('stand').textContent = '';
+      $('knoppen').innerHTML = LIFTS.map(l => `<a class="knop kies" href="?lift=${l.id}">${l[lang]}</a>`).join('');
+      return;
+    }
+    $('titel').textContent = lift[lang];
+    document.title = `${lift[lang]} · ${t().kapot}?`;
+
+    let stand = '', uit = false;
+    if (live && typeof live[lift.id] === 'boolean') {
+      uit = live[lift.id] === false;
+      const n = live.meldingen ? +live.meldingen[lift.id] || 0 : 0;
+      stand = uit ? t().standUit : n > 0 ? t().teller(n, drempel) : t().standOk;
+    }
+    $('stand').textContent = stand;
+    $('stand').className = uit ? 'stand uit' : 'stand';
+
+    $('knoppen').innerHTML = `
+      <button class="knop kapot" type="button" data-s="kapot">${t().kapot}<small>${t().kapot_s}</small></button>
+      <button class="knop werkt" type="button" data-s="werkt">${t().werkt}<small>${t().werkt_s}</small></button>`;
+    for (const b of $('knoppen').querySelectorAll('button')) b.onclick = () => meld(b.dataset.s);
+
+    $('bericht').textContent = bericht ? bericht.tekst() : '';
+    $('bericht').className = bericht ? `bericht ${bericht.soort}` : 'bericht';
+  }
+
+  async function meld(status) {
+    const sleutel = `meld:${lift.id}:${status}`;
+    const vorige = +opslag.get(sleutel) || 0;
+    const rest = vorige + OPNIEUW - Date.now();
+    if (rest > 0) { bericht = { soort: 'fout', tekst: () => t().al(Math.ceil(rest / 60000)) }; render(); return; }
+
+    for (const b of $('knoppen').querySelectorAll('button')) b.disabled = true;
+    try {
+      // 'no-cors' + formulierdata = eenvoudig verzoek, geen CORS-instelling in HA nodig.
+      // Het antwoord is dan niet leesbaar; alleen een netwerkfout is te zien.
+      const q = new URLSearchParams({ lift: lift.id, status });
+      await fetch(`${HA_WEBHOOK}?${q}`, { method: 'POST', mode: 'no-cors', body: q });
+      opslag.set(sleutel, String(Date.now()));
+      bericht = { soort: 'ok', tekst: () => t().bedankt };
+      setTimeout(haalStand, 8000);   // HA schrijft na ~5 s naar de gist
+    } catch (e) {
+      bericht = { soort: 'fout', tekst: () => t().fout };
+    }
+    render();
+  }
+
+  async function haalStand() {
+    try {
+      const r = await fetch(`https://api.github.com/gists/${GIST_ID}`, { cache: 'no-cache' });
+      if (!r.ok) return;
+      const f = (await r.json()).files['liften.json'];
+      if (f) { live = JSON.parse(f.content); render(); }
+    } catch (e) { /* stand is optioneel */ }
+  }
+
+  function setLang(l) { lang = l; opslag.set('lang', l); render(); }
+  $('lang-nl').onclick = () => setLang('nl');
+  $('lang-en').onclick = () => setLang('en');
+  render();
+  if (lift) haalStand();
+</script>
+</body>
+</html>

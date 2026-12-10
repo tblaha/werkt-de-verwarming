@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liftstickers</title>
+<meta name="robots" content="noindex">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<style>
+  :root { --blauw: #3b4749; --teal: #4f7a7b; --rood: #db0029; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--blauw); font-family: Frutiger, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  .instel { padding: 16px 20px; background: #eef3f2; border-bottom: 1px solid #ccc; font-size: .9rem; }
+  .instel input { width: min(100%, 560px); font: inherit; padding: 6px 8px; margin: 6px 8px 0 0; }
+  .instel button { font: inherit; padding: 6px 14px; cursor: pointer; }
+  .instel .let { color: var(--rood); font-weight: 700; }
+  .vel { display: flex; flex-wrap: wrap; gap: 10mm; justify-content: center; padding: 10mm; }
+  .sticker { width: 85mm; border: 2px solid var(--blauw); border-radius: 4mm; padding: 6mm; text-align: center; break-inside: avoid; }
+  .sticker .band { background: var(--teal); color: #fff; margin: -6mm -6mm 5mm; padding: 4mm; border-radius: 2mm 2mm 0 0;
+    font-size: 9mm; font-weight: 900; letter-spacing: -.02em; }
+  .sticker .vraag { font-size: 5.2mm; font-weight: 800; margin: 0; }
+  .sticker .en { font-size: 3.6mm; margin: 1mm 0 4mm; opacity: .75; }
+  .sticker .qr svg { width: 55mm; height: auto; display: block; margin: 0 auto; }
+  .sticker .url { font-size: 2.6mm; margin: 3mm 0 0; word-break: break-all; opacity: .7; }
+  @media print { .instel { display: none; } .vel { padding: 0; } @page { size: A4; margin: 12mm; } }
+</style>
+</head>
+<body>
+<div class="instel">
+  <strong>Liftstickers</strong> — print deze pagina en hang elke sticker bij de juiste lift.
+  <div id="waarschuwing"></div>
+  <label>Adres van meld.html:<br><input id="basis" type="url"></label><button id="maak" type="button">Vernieuw</button>
+</div>
+<div class="vel" id="vel"></div>
+
+<script>
+  const LIFTS = [
+    { id: 'lift1',      nl: 'Lift 1',     en: 'Lift 1' },
+    { id: 'lift2',      nl: 'Lift 2',     en: 'Lift 2' },
+    { id: 'dienstlift', nl: 'Dienstlift', en: 'Service lift' }
+  ];
+  const $ = id => document.getElementById(id);
+  // Standaard: meld.html in dezelfde map als deze pagina
+  $('basis').value = new URL('meld.html', location.href).href;
+
+  function maak() {
+    const basis = $('basis').value.trim();
+    $('waarschuwing').innerHTML = /^https:\/\//.test(basis) ? ''
+      : '<p class="let">Let op: dit is geen openbaar https-adres. Open deze pagina vanaf de echte website, of vul het adres hierboven in.</p>';
+    if (typeof qrcode !== 'function') { $('vel').textContent = 'QR-bibliotheek niet geladen (geen internet?).'; return; }
+    $('vel').innerHTML = LIFTS.map(l => {
+      const url = `${basis}?lift=${l.id}`;
+      const qr = qrcode(0, 'M'); qr.addData(url); qr.make();
+      return `<div class="sticker">
+        <div class="band">${l.nl}</div>
+        <p class="vraag">Werkt deze lift niet?<br>Scan en meld het.</p>
+        <p class="en">${l.en} not working? Scan to report it.</p>
+        <div class="qr">${qr.createSvgTag({ cellSize: 4, margin: 2 })}</div>
+        <p class="url">${url}</p>
+      </div>`;
+    }).join('');
+  }
+  $('maak').onclick = maak;
+  maak();
+</script>
+</body>
+</html>
