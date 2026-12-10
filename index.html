@@ -177,7 +177,13 @@
   const THRESHOLD   = 2;               // K: boven deze ΔT brandt de verwarming
   const CAP         = 15;              // K: hogere waarden worden als ">15" getoond
   const STALE_AFTER = 15 * 60;         // s zonder update => "Geen idee"
-  const POLL_EVERY  = 2 * 60 * 1000;   // GitHub API zonder login: 60 verzoeken/uur per IP
+  const POLL_EVERY  = 2 * 60 * 1000;
+  // De Action (liften.yml) bundelt elke 5 minuten alle gist-bestanden in all.json. Die lezen we via de
+  // raw-URL: die valt niet onder de limiet van 60 verzoeken/uur/IP van de GitHub API. Is de bundel er
+  // niet of ouder dan BUNDEL_MAX, dan vallen we terug op de API.
+  const GIST_OWNER  = 'tblaha';
+  const BUNDEL_URL  = `https://gist.githubusercontent.com/${GIST_OWNER}/${GIST_ID}/raw/all.json`;
+  const BUNDEL_MAX  = 20 * 60;         // s
   const KAMSTRUP_START = '2026-11-09'; // vanaf hier betekent een ontbrekend dagbestand: geen storing
   const INTERNET_START = '2026-12-08'; // vanaf hier meet Home Assistant; daarvoor: crowdsourced
   const LIFT_START     = '2026-12-01'; // begin liftregistratie (meldingen van bewoners)
@@ -497,16 +503,33 @@ kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report
     } catch (e) { return 0; }
   }
 
+  // Geeft {naam: {content, truncated?, raw_url?}} uit de bundel, of uit de API als terugval.
+  async function haalBestanden() {
+    try {
+      const r = await fetch(`${BUNDEL_URL}?t=${Date.now()}`, { cache: 'no-store' });
+      if (r.ok) {
+        const b = await r.json();
+        if (b && b.files && Date.now() / 1000 - b.bundled < BUNDEL_MAX) {
+          return Object.fromEntries(Object.entries(b.files).map(([n, c]) => [n, { content: c }]));
+        }
+      }
+    } catch (e) { /* terugval */ }
+    const r = await fetch(`https://api.github.com/gists/${GIST_ID}`, { cache: 'no-cache' });
+    if (!r.ok) return null;
+    const files = (await r.json()).files;
+    delete files['all.json'];
+    return files;
+  }
+
   async function poll() {
     try {
-      const r = await fetch(`https://api.github.com/gists/${GIST_ID}`, { cache: 'no-cache' });
-      if (r.ok) {
-        const g = await r.json();
-        const s = JSON.parse(g.files['status.json'].content);
+      const files = await haalBestanden();
+      if (files) {
+        const s = JSON.parse(files['status.json'].content);
         last = { value: +s.value, updated: +s.updated };
         const next = { heating: {}, internet: {} }, liftDag = {}, live = {};
         const ids = LIFTS.map(l => l.id).join('|');
-        await Promise.all(Object.entries(g.files).map(async ([name, f]) => {
+        await Promise.all(Object.entries(files).map(async ([name, f]) => {
           const ls = new RegExp(`^(${ids})-status\\.json$`).exec(name);
           if (ls) { try { live[ls[1]] = JSON.parse(f.content); } catch (e) {} return; }
           const ld = new RegExp(`^(${ids})-(\\d{4}-\\d{2}-\\d{2})\\.json$`).exec(name);

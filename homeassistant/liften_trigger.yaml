@@ -1,0 +1,23 @@
+# Betrouwbare 5-minuten-trigger voor de lift-workflow (GitHub's eigen cron wordt vaak overgeslagen).
+# secrets.yaml:  github_dispatch_auth: "Bearer github_pat_..."
+#   -> fine-grained token, alleen deze repo, permission "Actions: Read and write".
+# Zet de rest_command in rest_commands.yaml en de automation in automation.yaml.
+
+rest_command:
+  trigger_liften:
+    url: https://api.github.com/repos/tblaha/werkt-de-verwarming/actions/workflows/liften.yml/dispatches
+    method: post
+    headers:
+      Authorization: !secret github_dispatch_auth
+      Accept: application/vnd.github+json
+      User-Agent: home-assistant
+    payload: '{"ref":"main"}'
+    timeout: 20
+
+automation:
+  - alias: Liften-workflow starten
+    trigger:
+      - platform: time_pattern
+        minutes: "/5"
+    action:
+      - service: rest_command.trigger_liften
