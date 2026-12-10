@@ -60,10 +60,10 @@
 
 <script>
   // ---- instellingen -------------------------------------------------------
-  // Webhook-URL van Home Assistant (Nabu Casa-cloudhook of je eigen externe adres):
-  //   https://hooks.nabu.casa/....   of   https://jouw-ha.example.nl/api/webhook/<liften_webhook_id>
-  const HA_WEBHOOK = 'https://VUL-IN/api/webhook/VUL-IN';
-  const GIST_ID    = '9a352e8456518ecab4a31a475d8ccdbd';
+  // Meldingen gaan als bericht "<lift> <status>" naar dit ntfy-topic. De GitHub Action
+  // .github/workflows/liften.yml haalt ze elke 5 minuten op en werkt liften.json bij.
+  // Topic wijzigen? Dan ook in liften.yml.
+  const NTFY_URL   = 'https://ntfy.sh/balpol3-liften-oPJDhGYJfWBev4nQ';
   const OPNIEUW    = 30 * 60 * 1000;   // zelfde melding van dit apparaat pas na 30 min opnieuw
   const LIFTS = [
     { id: 'lift1',      nl: 'Lift 1',     en: 'Lift 1' },
@@ -77,7 +77,7 @@
       werkt: 'Werkt weer', werkt_s: 'De lift doet het weer',
       standOk: 'Werkt volgens de laatste meldingen.', standUit: 'Staat als buiten dienst gemeld.',
       teller: (n, d) => `${n} van ${d} meldingen ontvangen. Bij ${d} gaat de lift op storing.`,
-      bedankt: 'Bedankt! Je melding is verstuurd.', al: m => `Je hebt dit al gemeld. Over ${m} min kun je het opnieuw melden.`,
+      bedankt: 'Bedankt! Je melding is verstuurd. De status op de site wordt binnen ongeveer 10 minuten bijgewerkt.', al: m => `Je hebt dit al gemeld. Over ${m} min kun je het opnieuw melden.`,
       fout: 'Versturen is niet gelukt. Controleer je internetverbinding en probeer het opnieuw.',
       uitleg: d => `Een lift gaat op storing na ${d} meldingen "werkt niet" binnen een half uur. Eén melding "werkt weer" is genoeg om hem weer vrij te geven. Meld alleen wat je zelf ziet.`,
       terug: '← Terug naar het overzicht', loc: 'nl-NL'
@@ -87,7 +87,7 @@
       werkt: 'Working again', werkt_s: 'The lift works again',
       standOk: 'Working according to the latest reports.', standUit: 'Reported as out of service.',
       teller: (n, d) => `${n} of ${d} reports received. At ${d} the lift is marked as out of service.`,
-      bedankt: 'Thanks! Your report has been sent.', al: m => `You already reported this. You can report again in ${m} min.`,
+      bedankt: 'Thanks! Your report has been sent. The status on the site updates within about 10 minutes.', al: m => `You already reported this. You can report again in ${m} min.`,
       fout: 'Sending failed. Check your internet connection and try again.',
       uitleg: d => `A lift is marked out of service after ${d} "not working" reports within half an hour. One "working again" report is enough to clear it. Only report what you see yourself.`,
       terug: '← Back to the overview', loc: 'en-GB'
@@ -146,13 +146,10 @@
 
     for (const b of $('knoppen').querySelectorAll('button')) b.disabled = true;
     try {
-      // 'no-cors' + formulierdata = eenvoudig verzoek, geen CORS-instelling in HA nodig.
-      // Het antwoord is dan niet leesbaar; alleen een netwerkfout is te zien.
-      const q = new URLSearchParams({ lift: lift.id, status });
-      await fetch(`${HA_WEBHOOK}?${q}`, { method: 'POST', mode: 'no-cors', body: q });
+      const r = await fetch(NTFY_URL, { method: 'POST', body: `${lift.id} ${status}` });
+      if (!r.ok) throw new Error(r.status);
       opslag.set(sleutel, String(Date.now()));
       bericht = { soort: 'ok', tekst: () => t().bedankt };
-      setTimeout(haalStand, 8000);   // HA schrijft na ~5 s naar de gist
     } catch (e) {
       bericht = { soort: 'fout', tekst: () => t().fout };
     }
@@ -161,10 +158,13 @@
 
   async function haalStand() {
     try {
-      const r = await fetch(`https://api.github.com/gists/${GIST_ID}`, { cache: 'no-cache' });
+      const r = await fetch(`liften.json?t=${Date.now()}`, { cache: 'no-store' });
       if (!r.ok) return;
-      const f = (await r.json()).files['liften.json'];
-      if (f) { live = JSON.parse(f.content); render(); }
+      const d = await r.json(), L = (d.liften || {})[lift.id];
+      if (!L) return;
+      live = { drempel: d.drempel, [lift.id]: L.werkt !== false,
+               meldingen: { [lift.id]: (L.meldingen || []).length } };
+      render();
     } catch (e) { /* stand is optioneel */ }
   }
 

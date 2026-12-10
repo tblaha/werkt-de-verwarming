@@ -1,0 +1,24 @@
+{
+ "drempel": 3,
+ "venster_min": 30,
+ "updated": null,
+ "liften": {
+  "lift1": {
+   "werkt": true,
+   "meldingen": []
+  },
+  "lift2": {
+   "werkt": true,
+   "meldingen": []
+  },
+  "dienstlift": {
+   "werkt": true,
+   "meldingen": []
+  }
+ },
+ "storingen": [],
+ "ntfy": {
+  "tot": 0,
+  "ids": []
+ }
+}
