@@ -211,7 +211,7 @@ kUit: n => `${n}: storing!`, kOk: n => `${n}: werkt!`, kKlikFix: 'klik om te mel
       kBel: 'bel SkyLift op', kGemeld: 'Gemeld, dank je',
       kTeller: n => `${n} ${n === 1 ? 'storingsmelding' : 'storingsmeldingen'}`, bedankt: 'Bedankt! Je melding is verstuurd. De status wordt binnen ongeveer 10 minuten bijgewerkt.',
       fout: 'Versturen is niet gelukt. Controleer je internetverbinding en probeer het opnieuw.', liftKop: 'Liften', liftVraag: 'Werken de liften?', liftUpd: 'Laatste melding',
-      liften: { titel: 'Betrouwbaarheid liften sinds 1 december 2026', uitleg: 'Storingen worden gemeld door bewoners met de knoppen hierboven: een lift gaat op storing na 3 meldingen binnen een half uur en weer in dienst na één melding dat hij werkt. Dagen zonder melding tellen als storingsvrij. Elke lift wordt apart geteld: maximaal één storing per lift per dag; opeenvolgende dagen tellen als één storing.' },
+      liften: { titel: 'Betrouwbaarheid liften sinds 1 december 2026', uitleg: 'Storingen worden gemeld door bewoners met de knoppen hierboven: een lift gaat op storing na 3 meldingen binnen 4 uur en weer in dienst na één melding dat hij werkt. Dagen zonder melding tellen als storingsvrij. Elke lift wordt apart geteld: maximaal één storing per lift per dag; opeenvolgende dagen tellen als één storing.' },
       legLift: 'Rood streepje = lift buiten dienst (1 · 2 · D)', legLiftAlle: 'Rood vak = alle drie buiten dienst'
     },
     en: {
@@ -230,7 +230,7 @@ kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report
       kBel: 'please call SkyLift at', kGemeld: 'Reported, thanks',
       kTeller: n => `${n} outage ${n === 1 ? 'report' : 'reports'}`, bedankt: 'Thanks! Your report has been sent. The status updates within about 10 minutes.',
       fout: 'Sending failed. Check your internet connection and try again.', liftKop: 'Lifts', liftVraag: 'Are the lifts working?', liftUpd: 'Last report',
-      liften: { titel: 'Lift reliability since 1 December 2026', uitleg: 'Outages are reported by residents with the buttons above: a lift is marked out of service after 3 reports within half an hour, and back in service after one report that it works. Days without a report count as failure-free. Each lift is counted separately: at most one outage per lift per day; consecutive days count as one outage.' },
+      liften: { titel: 'Lift reliability since 1 December 2026', uitleg: 'Outages are reported by residents with the buttons above: a lift is marked out of service after 3 reports within 4 hours, and back in service after one report that it works. Days without a report count as failure-free. Each lift is counted separately: at most one outage per lift per day; consecutive days count as one outage.' },
       legLift: 'Red bar = lift out of service (1 · 2 · S)', legLiftAlle: 'Red cell = all three out of service'
     }
   };
