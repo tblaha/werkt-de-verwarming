@@ -3,8 +3,8 @@
 
 Draait elke 5 minuten als GitHub Action (.github/workflows/liften.yml):
   1. haalt nieuwe meldingen op van het ntfy-topic (de knoppen op index.html sturen ze daarheen),
-  2. past de regels toe: DREMPEL meldingen "kapot" zonder pauze > VENSTER -> storing
-     (vanaf de eerste melding van de reeks); 1 melding "werkt" -> storing voorbij,
+  2. past de regels toe: DREMPEL meldingen "kapot" binnen VENSTER (4 uur) -> storing
+     (vanaf de eerste van die meldingen); 1 melding "werkt" -> storing voorbij,
   3. schrijft naar de gist, in hetzelfde formaat als heating/internet:
        <lift>-jjjj-mm-dd.json  {"outage_minutes": n}   minuten storing op die dag (Europe/Amsterdam)
        <lift>-status.json      {"working": true, "updated": ..., "reports": [...], ...}
@@ -28,7 +28,7 @@ TOKEN = os.environ.get("GIST_TOKEN", "")
 TZ = ZoneInfo("Europe/Amsterdam")
 LIFTS = ["lift1", "lift2", "dienstlift"]
 DREMPEL = 3
-VENSTER = 30 * 60      # s: losse meldingen vervallen na zoveel stilte
+VENSTER = 4 * 3600     # s: DREMPEL meldingen binnen dit venster = storing; oudere meldingen vervallen
 ONTHOUD_IDS = 100      # laatst verwerkte ntfy-ids per lift (tegen dubbel tellen)
 
 
@@ -124,8 +124,7 @@ class Liften:
 
     @staticmethod
     def vervallen(s, t):
-        if s["reports"] and t - s["reports"][-1] > VENSTER:
-            s["reports"] = []
+        s["reports"] = [r for r in s["reports"] if t - r <= VENSTER]
 
     def melding(self, l, status, t):
         s = self.status[l]

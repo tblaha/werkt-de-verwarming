@@ -208,10 +208,10 @@
       wacht: 'Even geduld, gegevens worden opgehaald.', geenData: 'Geen actuele gegevens. Er is mogelijk een storing.', aan: 'De verwarming brandt.', uit: 'De verwarming staat uit.',
       liftAlle: 'Alle drie de liften zijn buiten dienst.', liftOk: 'Alle liften werken.', liftEen: n => `${n} is buiten dienst.`, liftMeer: (a, b) => `${a} en ${b} zijn buiten dienst.`,
 kUit: n => `${n}: storing!`, kOk: n => `${n}: werkt!`, kKlikFix: 'klik om te melden dat hij weer werkt', kKlikKapot: 'klik om een storing te melden',
-      kBel: 'bel SkyLift op', kGemeld: 'Gemeld, dank je',
+      kBel: 'bel of app Vastgoedservice op', kBelApp: 'WhatsApp', kGemeld: 'Gemeld, dank je',
       kTeller: n => `${n} ${n === 1 ? 'storingsmelding' : 'storingsmeldingen'}`, bedankt: 'Bedankt! Je melding is verstuurd. De status wordt binnen ongeveer 10 minuten bijgewerkt.',
       fout: 'Versturen is niet gelukt. Controleer je internetverbinding en probeer het opnieuw.', liftKop: 'Liften', liftVraag: 'Werken de liften?', liftUpd: 'Laatste melding',
-      liften: { titel: 'Betrouwbaarheid liften sinds 1 december 2026', uitleg: 'Storingen worden gemeld door bewoners met de knoppen hierboven: een lift gaat op storing na 3 meldingen binnen een half uur en weer in dienst na één melding dat hij werkt. Dagen zonder melding tellen als storingsvrij. Elke lift wordt apart geteld: maximaal één storing per lift per dag; opeenvolgende dagen tellen als één storing.' },
+      liften: { titel: 'Betrouwbaarheid liften sinds 1 december 2026', uitleg: 'Storingen worden gemeld door bewoners met de knoppen hierboven: een lift gaat op storing na 3 meldingen binnen 4 uur en weer in dienst na één melding dat hij werkt. Dagen zonder melding tellen als storingsvrij. Elke lift wordt apart geteld: maximaal één storing per lift per dag; opeenvolgende dagen tellen als één storing.' },
       legLift: 'Rood streepje = lift buiten dienst (1 · 2 · D)', legLiftAlle: 'Rood vak = alle drie buiten dienst'
     },
     en: {
@@ -227,10 +227,10 @@ kUit: n => `${n}: storing!`, kOk: n => `${n}: werkt!`, kKlikFix: 'klik om te mel
       wacht: 'One moment, fetching data.', geenData: 'No current data. There may be an outage.', aan: 'The heating is on.', uit: 'The heating is off.',
       liftAlle: 'All three lifts are out of service.', liftOk: 'All lifts are working.', liftEen: n => `${n} is out of service.`, liftMeer: (a, b) => `${a} and ${b} are out of service.`,
 kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report fixed', kKlikKapot: 'click to report broken',
-      kBel: 'please call SkyLift at', kGemeld: 'Reported, thanks',
+      kBel: 'call or WhatsApp Vastgoedservice at', kBelApp: 'WhatsApp', kGemeld: 'Reported, thanks',
       kTeller: n => `${n} outage ${n === 1 ? 'report' : 'reports'}`, bedankt: 'Thanks! Your report has been sent. The status updates within about 10 minutes.',
       fout: 'Sending failed. Check your internet connection and try again.', liftKop: 'Lifts', liftVraag: 'Are the lifts working?', liftUpd: 'Last report',
-      liften: { titel: 'Lift reliability since 1 December 2026', uitleg: 'Outages are reported by residents with the buttons above: a lift is marked out of service after 3 reports within half an hour, and back in service after one report that it works. Days without a report count as failure-free. Each lift is counted separately: at most one outage per lift per day; consecutive days count as one outage.' },
+      liften: { titel: 'Lift reliability since 1 December 2026', uitleg: 'Outages are reported by residents with the buttons above: a lift is marked out of service after 3 reports within 4 hours, and back in service after one report that it works. Days without a report count as failure-free. Each lift is counted separately: at most one outage per lift per day; consecutive days count as one outage.' },
       legLift: 'Red bar = lift out of service (1 · 2 · S)', legLiftAlle: 'Red cell = all three out of service'
     }
   };
@@ -468,7 +468,7 @@ kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report
       b.innerHTML = `${ok ? t().kOk(naam) : t().kUit(naam)}<small>${klik}</small>${ok && n > 0 ? `<small>${t().kTeller(n)}</small>` : ''}`;
       const bel = $(`bel-${l.id}`);
       bel.hidden = ok;
-      bel.innerHTML = `${t().kBel} <a href="tel:+31885051505">+31 88 505 1505</a>`;
+      bel.innerHTML = `${t().kBel} <a href="tel:+31152516700">+31 15 251 6700</a> · <a href="https://wa.me/31152516700" target="_blank" rel="noopener">${t().kBelApp}</a>`;
     }
     $('lift-bericht').textContent = liftBericht ? liftBericht.tekst() : '';
     $('lift-bericht').className = liftBericht && liftBericht.soort === 'fout' ? 'lift-bericht fout' : 'lift-bericht';
