@@ -1,0 +1,193 @@
+# =============================================================================
+# werktdeverwarming · liften
+# Home Assistant-package: meldingen van bewoners -> liftstatus -> GitHub Gist
+#
+# Installatie
+#   1. Zet dit bestand in  <config>/packages/liften.yaml
+#   2. configuration.yaml:
+#        homeassistant:
+#          packages: !include_dir_named packages
+#   3. secrets.yaml:
+#        liften_webhook_id: "kies-een-lange-willekeurige-tekst"      # bv. uit een wachtwoordgenerator
+#        github_gist_auth:  "Bearer ghp_..."                         # classic token met scope 'gist'
+#      (Gebruik je al een token voor heating/internet, dan kun je dat hergebruiken.)
+#   4. Herstart Home Assistant.
+#
+# Hoe het werkt
+#   - Iedere lift heeft een schakelaar  input_boolean.<lift>_werkt  (aan = werkt).
+#   - Bewoners melden via meld.html; die stuurt een webhook naar dit package.
+#   - DREMPEL meldingen "kapot", zonder 30 min stilte ertussen  -> lift buiten dienst.
+#   - 1 melding "werkt"                                         -> lift weer in dienst.
+#   - Beheerders kunnen de schakelaars ook gewoon in de HA-app omzetten.
+#   - Bij elke wijziging (en elk kwartier zolang er vandaag storing was)
+#     schrijft HA liften.json en liften-jjjj-mm-dd.json naar de gist.
+# =============================================================================
+
+input_boolean:
+  lift1_werkt:
+    name: Lift 1 werkt
+    icon: mdi:elevator-passenger
+  lift2_werkt:
+    name: Lift 2 werkt
+    icon: mdi:elevator-passenger
+  dienstlift_werkt:
+    name: Dienstlift werkt
+    icon: mdi:elevator
+
+counter:
+  lift1_meldingen:
+    name: Lift 1 meldingen
+    initial: 0
+  lift2_meldingen:
+    name: Lift 2 meldingen
+    initial: 0
+  dienstlift_meldingen:
+    name: Dienstlift meldingen
+    initial: 0
+
+# Minuten buiten dienst vandaag (history_stats geeft uren)
+sensor:
+  - platform: history_stats
+    name: lift1 uit vandaag
+    unique_id: lift1_uit_vandaag
+    entity_id: input_boolean.lift1_werkt
+    state: "off"
+    type: time
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"
+  - platform: history_stats
+    name: lift2 uit vandaag
+    unique_id: lift2_uit_vandaag
+    entity_id: input_boolean.lift2_werkt
+    state: "off"
+    type: time
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"
+  - platform: history_stats
+    name: dienstlift uit vandaag
+    unique_id: dienstlift_uit_vandaag
+    entity_id: input_boolean.dienstlift_werkt
+    state: "off"
+    type: time
+    start: "{{ today_at() }}"
+    end: "{{ now() }}"
+
+rest_command:
+  # Schrijft liften.json en (optioneel) het dagbestand in één keer naar de gist.
+  liften_naar_gist:
+    url: "https://api.github.com/gists/9a352e8456518ecab4a31a475d8ccdbd"
+    method: patch
+    headers:
+      Authorization: !secret github_gist_auth
+      Accept: application/vnd.github+json
+      X-GitHub-Api-Version: "2022-11-28"
+    content_type: application/json
+    # HA kan JSON-tekst in actiedata omzetten naar een object; daarom 'is string'.
+    payload: >-
+      {% set f = {'liften.json': {'content': live if live is string else live | to_json}} %}
+      {% if dagbestand is defined and dagbestand %}
+        {% set f = dict(f, **{dagbestand: {'content': daginhoud if daginhoud is string else daginhoud | to_json}}) %}
+      {% endif %}
+      {{ {'files': f} | to_json }}
+
+automation:
+  # --- 1. Melding van een bewoner (via meld.html) -----------------------------
+  - id: liften_melding
+    alias: "Liften: melding van bewoner"
+    mode: queued
+    max: 50
+    triggers:
+      - trigger: webhook
+        webhook_id: !secret liften_webhook_id
+        allowed_methods: [POST]
+        local_only: false
+    variables:
+      drempel: 3
+      lift: "{{ trigger.query.get('lift') or (trigger.data or {}).get('lift', '') }}"
+      status: "{{ trigger.query.get('status') or (trigger.data or {}).get('status', '') }}"
+      schakelaar: "input_boolean.{{ lift }}_werkt"
+      teller: "counter.{{ lift }}_meldingen"
+    conditions:
+      - "{{ lift in ['lift1', 'lift2', 'dienstlift'] and status in ['kapot', 'werkt'] }}"
+    actions:
+      - choose:
+          - conditions: "{{ status == 'werkt' }}"
+            sequence:
+              - action: input_boolean.turn_on
+                target: { entity_id: "{{ schakelaar }}" }
+              - action: counter.reset
+                target: { entity_id: "{{ teller }}" }
+          - conditions: "{{ status == 'kapot' and is_state(schakelaar, 'on') }}"
+            sequence:
+              - action: counter.increment
+                target: { entity_id: "{{ teller }}" }
+              - if: "{{ states(teller) | int(0) >= drempel }}"
+                then:
+                  - action: input_boolean.turn_off
+                    target: { entity_id: "{{ schakelaar }}" }
+                  - action: counter.reset
+                    target: { entity_id: "{{ teller }}" }
+
+  # --- 2. Losse meldingen vervallen na 30 min zonder nieuwe melding -----------
+  - id: liften_meldingen_verlopen
+    alias: "Liften: oude meldingen vervallen"
+    mode: parallel
+    triggers:
+      - trigger: state
+        entity_id:
+          - counter.lift1_meldingen
+          - counter.lift2_meldingen
+          - counter.dienstlift_meldingen
+        for: "00:30:00"
+    conditions:
+      - "{{ trigger.to_state.state | int(0) > 0 }}"
+    actions:
+      - action: counter.reset
+        target: { entity_id: "{{ trigger.entity_id }}" }
+
+  # --- 3. Stand naar de gist schrijven ----------------------------------------
+  - id: liften_naar_gist
+    alias: "Liften: stand naar gist"
+    mode: restart            # meerdere wijzigingen kort na elkaar -> één schrijfactie
+    triggers:
+      - trigger: state
+        entity_id:
+          - input_boolean.lift1_werkt
+          - input_boolean.lift2_werkt
+          - input_boolean.dienstlift_werkt
+          - counter.lift1_meldingen
+          - counter.lift2_meldingen
+          - counter.dienstlift_meldingen
+        id: wijziging
+      - trigger: time_pattern
+        minutes: "/15"
+        id: periodiek
+      - trigger: time
+        at: "23:59:30"
+        id: periodiek
+    actions:
+      - delay: "00:00:05"    # laat history_stats eerst bijwerken
+      - variables:
+          minuten:
+            lift1: "{{ (states('sensor.lift1_uit_vandaag') | float(0) * 60) | round(0) | int }}"
+            lift2: "{{ (states('sensor.lift2_uit_vandaag') | float(0) * 60) | round(0) | int }}"
+            dienstlift: "{{ (states('sensor.dienstlift_uit_vandaag') | float(0) * 60) | round(0) | int }}"
+          totaal: "{{ minuten.lift1 + minuten.lift2 + minuten.dienstlift }}"
+      # Periodiek alleen schrijven als er vandaag storing was (beperkt het aantal gist-versies)
+      - condition: template
+        value_template: "{{ trigger.id == 'wijziging' or totaal | int > 0 }}"
+      - action: rest_command.liften_naar_gist
+        data:
+          live:
+            lift1: "{{ is_state('input_boolean.lift1_werkt', 'on') }}"
+            lift2: "{{ is_state('input_boolean.lift2_werkt', 'on') }}"
+            dienstlift: "{{ is_state('input_boolean.dienstlift_werkt', 'on') }}"
+            meldingen:
+              lift1: "{{ states('counter.lift1_meldingen') | int(0) }}"
+              lift2: "{{ states('counter.lift2_meldingen') | int(0) }}"
+              dienstlift: "{{ states('counter.dienstlift_meldingen') | int(0) }}"
+            drempel: 3
+            updated: "{{ now().timestamp() | int }}"
+          # Alleen een dagbestand als er vandaag storing was: dagen zonder bestand = geen storing
+          dagbestand: "{{ 'liften-' ~ now().strftime('%Y-%m-%d') ~ '.json' if totaal | int > 0 else '' }}"
+          daginhoud: "{{ minuten }}"
