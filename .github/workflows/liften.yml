@@ -2,7 +2,7 @@ name: Liftmeldingen verwerken
 
 on:
   schedule:
-    - cron: "*/5 * * * *"   # GitHub draait dit vaak iets later dan gepland
+    - cron: "3-58/5 * * * *"   # niet op :00/:05 (drukste momenten); GitHub slaat geplande runs vaak over
   workflow_dispatch:         # handmatig starten via het tabblad Actions
 
 permissions:

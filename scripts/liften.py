@@ -29,6 +29,7 @@ TZ = ZoneInfo("Europe/Amsterdam")
 LIFTS = ["lift1", "lift2", "dienstlift"]
 DREMPEL = 3
 VENSTER = 4 * 3600     # s: DREMPEL meldingen binnen dit venster = storing; oudere meldingen vervallen
+BUNDEL = "all.json"    # alle gist-bestanden in één, door de website via de raw-URL gelezen (geen API-limiet)
 ONTHOUD_IDS = 100      # laatst verwerkte ntfy-ids per lift (tegen dubbel tellen)
 
 
@@ -57,6 +58,20 @@ def lees_bestanden(g):
             uit[naam] = json.loads(txt)
         except ValueError:
             pass
+    return uit
+
+
+def alle_inhoud(g):
+    """Inhoud van alle gist-bestanden (behalve de bundel zelf) als {naam: tekst}."""
+    uit = {}
+    for naam, f in g.get("files", {}).items():
+        if naam == BUNDEL:
+            continue
+        txt = f.get("content")
+        if f.get("truncated") or txt is None:
+            with urllib.request.urlopen(f["raw_url"], timeout=30) as r:
+                txt = r.read().decode()
+        uit[naam] = txt
     return uit
 
 
@@ -145,7 +160,9 @@ class Liften:
 def main():
     if not TOPIC or not TOKEN:
         sys.exit("NTFY_TOPIC en GIST_TOKEN zijn nodig")
-    bestanden = lees_bestanden(gist("GET"))
+    g = gist("GET")
+    bestanden = lees_bestanden(g)
+    inhoud = alle_inhoud(g)
     L = Liften(bestanden)
     voor = {l: json.dumps({k: v for k, v in s.items() if k != "updated"}, sort_keys=True)
             for l, s in L.status.items()}
@@ -179,9 +196,13 @@ def main():
     # alleen bestanden die echt anders zijn
     wijzig = {naam: {"content": json.dumps(inh, separators=(",", ":"))}
               for naam, inh in L.schrijf.items() if inh != bestanden.get(naam)}
-    if not wijzig:
-        print(f"{n} melding(en) verwerkt, niets te schrijven")
-        return
+
+    # bundel: alle bestanden + tijdstip; elke run opnieuw,
+    # zodat de website aan 'bundled' ziet dat de Action nog draait
+    for naam, w in wijzig.items():
+        inhoud[naam] = w["content"]
+    bundel = {"bundled": nu, "files": inhoud}
+    wijzig[BUNDEL] = {"content": json.dumps(bundel, separators=(",", ":"), sort_keys=True)}
     gist("PATCH", {"files": wijzig})
     print(f"{n} melding(en) verwerkt, geschreven: {', '.join(sorted(wijzig))}")
 
