@@ -184,6 +184,7 @@
   // niet of ouder dan BUNDEL_MAX, dan vallen we terug op de API.
   const GIST_OWNER  = 'tblaha';
   const BUNDEL_URL  = `https://gist.githubusercontent.com/${GIST_OWNER}/${GIST_ID}/raw/all.json`;
+  const STATUS_URL  = `https://gist.githubusercontent.com/${GIST_OWNER}/${GIST_ID}/raw/status.json`;
   const BUNDEL_MAX  = 20 * 60;         // s
   const KAMSTRUP_START = '2026-11-09'; // vanaf hier betekent een ontbrekend dagbestand: geen storing
   const INTERNET_START = '2026-12-08'; // vanaf hier meet Home Assistant; daarvoor: crowdsourced
@@ -522,11 +523,20 @@ kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report
     return files;
   }
 
+  // De actuele stand komt rechtstreeks van de raw-URL (altijd vers, geen API-limiet); null bij falen.
+  async function haalStatus() {
+    try {
+      const r = await fetch(`${STATUS_URL}?t=${Date.now()}`, { cache: 'no-store' });
+      return r.ok ? await r.json() : null;
+    } catch (e) { return null; }
+  }
+
   async function poll() {
     try {
-      const files = await haalBestanden();
+      const [files, direct] = await Promise.all([haalBestanden(), haalStatus()]);
+      if (direct) last = { value: +direct.value, updated: +direct.updated };
       if (files) {
-        const s = JSON.parse(files['status.json'].content);
+        const s = direct || JSON.parse(files['status.json'].content);
         last = { value: +s.value, updated: +s.updated };
         const next = { heating: {}, internet: {} }, liftDag = {}, live = {};
         const ids = LIFTS.map(l => l.id).join('|');
