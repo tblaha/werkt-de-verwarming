@@ -17,20 +17,28 @@ jobs:
   verwerk:
     runs-on: ubuntu-latest
     environment: gist
-    timeout-minutes: 5
+    timeout-minutes: 355   # loopt ~5u40 en start dan zichzelf opnieuw
     steps:
       - uses: actions/checkout@v4
 
-      - name: Meldingen ophalen en naar de gist schrijven
+      # GitHub's cron voor deze workflow draait in de praktijk niet. Daarom loopt één run zelf
+      # elke 5 minuten door (±5u40) en start daarna zichzelf opnieuw via workflow_dispatch
+      # (dat mag wel met GITHUB_TOKEN). De cron blijft staan als extra vangnet.
+      - name: Meldingen verwerken (elke 5 minuten)
         env:
           NTFY_TOPIC: balpol3-liften-oPJDhGYJfWBev4nQ    # moet gelijk zijn aan NTFY_URL in index.html
           GIST_TOKEN: ${{ secrets.GIST_TOKEN }}          # classic token met scope 'gist', van de eigenaar van de gist
-        run: python3 scripts/liften.py
+        run: |
+          eind=$(( $(date +%s) + 340*60 ))
+          while true; do
+            python3 scripts/liften.py || echo "::warning::run mislukt, volgende ronde probeert opnieuw"
+            [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ "$GITHUB_EVENT_NAME" = "schedule" ] || break
+            [ $(( $(date +%s) + 300 )) -lt "$eind" ] || break
+            sleep 300
+          done
 
-      # GitHub zet geplande workflows uit na 60 dagen zonder activiteit in de repo.
-      # Opnieuw 'aanzetten' via de API houdt hem actief zonder commits.
-      - name: Workflow actief houden
-        if: github.event_name == 'schedule'
+      - name: Volgende run starten
+        if: github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/liften.yml/enable" || true
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/liften.yml/dispatches" -f ref=main
