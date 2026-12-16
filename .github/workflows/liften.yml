@@ -28,6 +28,7 @@ jobs:
         env:
           NTFY_TOPIC: balpol3-liften-oPJDhGYJfWBev4nQ    # moet gelijk zijn aan NTFY_URL in index.html
           GIST_TOKEN: ${{ secrets.GIST_TOKEN }}          # classic token met scope 'gist', van de eigenaar van de gist
+          NTFY_ADMIN_TOPIC: ${{ secrets.NTFY_ADMIN_TOPIC }}   # geheim topic voor de beheerknoppen (#beheer=...); leeg = uit
         run: |
           eind=$(( $(date +%s) + 340*60 ))
           while true; do

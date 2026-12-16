@@ -120,6 +120,11 @@
   .lift-knop.uit { background: var(--rood); border-color: var(--rood); color: var(--wit); }
   .lift-knop.onderhoud { background: #dfe3e3; border-color: var(--grijs); color: var(--blauw); }
   .lift-bel.onderhoud { color: var(--grijs); }
+  .lift-beheer { margin-top: 6px; width: 100%; border: 1px dashed var(--blauw); border-radius: 6px; padding: 6px 8px; background: transparent;
+    color: var(--blauw); font: inherit; font-size: .78rem; font-weight: 700; cursor: pointer; }
+  .lift-beheer:disabled { opacity: .5; cursor: default; }
+  .beheer-balk { margin: 4px 0 0; font-size: .78rem; color: var(--grijs); }
+  .beheer-balk button { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
   .lift-knop small { display: block; font-weight: 500; font-size: .72rem; opacity: .9; margin-top: 2px; }
   .lift-knop:disabled { opacity: .5; cursor: default; }
   .lift-bel { margin: 6px 0 0; font-size: .8rem; font-weight: 600; color: var(--rood); }
@@ -166,6 +171,7 @@
     <p class="lift-sub" id="lift-sub"></p>
     <div class="lift-knoppen" id="lift-knoppen"></div>
     <p class="lift-bericht" id="lift-bericht" role="status" aria-live="polite"></p>
+    <p class="beheer-balk" id="beheer-balk" hidden></p>
     <p class="toel2" id="lift-toel"></p>
     <p class="upd2" id="lift-upd"></p>
   </div>
@@ -203,6 +209,10 @@
   //   <lift>-status.json      {"working": true, "reports": [...], "updated": ...}
   // 'id' is de lift-naam in die bestanden; volgorde = volgorde op de pagina.
   const NTFY_URL = 'https://ntfy.sh/balpol3-liften-oPJDhGYJfWBev4nQ';   // zelfde topic als in liften.yml
+  const ONDERHOUD_KLAAR = 2;   // zoveel meldingen "werkt" beëindigen onderhoud (zelfde als scripts/liften.py)
+  // Beheermodus: open de site één keer met #beheer=<geheim topic> (zelfde als het repo-secret
+  // NTFY_ADMIN_TOPIC). Het topic wordt alleen in deze browser bewaard; #beheer=uit zet het weer uit.
+  const BEHEER_GELDIG = /^[A-Za-z0-9_-]{16,64}$/;
   const OPNIEUW  = 30 * 60 * 1000;   // zelfde melding van dit apparaat pas na 30 min opnieuw
   const LIFTS = [
     { id: 'lift1',      nl: 'Lift 1',     en: 'Lift 1',       kort: { nl: '1', en: '1' } },
@@ -222,7 +232,7 @@
       uitleg: 'Dagen zonder gegevens tellen als storingsvrij. Maximaal één storing per dag; storingen op opeenvolgende dagen tellen als één storing. Vanaf 9 november wordt een storing aangenomen als ΔT, gemeten door een Kamstrup Multical 403, lager is dan 2 K; tussen 9 maart en 8 november is een storing aangenomen als 3 of meer mensen die meldden.',
       wd: ['ma','di','wo','do','vr','za','zo'], loc: 'nl-NL', laden: 'Laden…', ja: 'Ja', nee: 'Nee',
       wacht: 'Even geduld, gegevens worden opgehaald.', geenData: 'Geen actuele gegevens. Er is mogelijk een storing.', aan: 'De verwarming brandt.', uit: 'De verwarming staat uit.',
-      liftAlle: 'Alle drie de liften zijn buiten dienst.', operationeel: 'operationeel', onderhoud: 'Onderhoud', liftOkRest: 'De andere liften werken.', liftOnd: n => `${n}: gepland onderhoud.`, kOnd: n => `${n}: onderhoud`, legOnd: 'Grijs streepje = gepland onderhoud', liftOk: 'Alle liften werken.', liftEen: n => `${n} is buiten dienst.`, liftMeer: (a, b) => `${a} en ${b} zijn buiten dienst.`,
+      liftAlle: 'Alle drie de liften zijn buiten dienst.', bStart: 'Beheer: onderhoud starten', bStop: 'Beheer: onderhoud beëindigen', bWacht: 'Doorgegeven, binnen ~5 min zichtbaar', bModus: 'Beheermodus actief', bUit: 'afsluiten', bOk: 'Doorgegeven aan de verwerking. De status verandert binnen ongeveer 5 minuten.', kTellerWeer: (n, d) => `${n} van ${d} meldingen dat hij weer werkt`, operationeel: 'operationeel', onderhoud: 'Onderhoud', liftOkRest: 'De andere liften werken.', liftOnd: n => `${n}: gepland onderhoud.`, kOnd: n => `${n}: onderhoud`, legOnd: 'Grijs streepje = gepland onderhoud', liftOk: 'Alle liften werken.', liftEen: n => `${n} is buiten dienst.`, liftMeer: (a, b) => `${a} en ${b} zijn buiten dienst.`,
 kUit: n => `${n}: storing!`, kOk: n => `${n}: werkt!`, kKlikFix: 'klik om te melden dat hij weer werkt', kKlikKapot: 'klik om een storing te melden',
       kBel: 'bel of app Vastgoedservice op', kBelApp: 'WhatsApp', kOnderhoud: 'Gepland onderhoud', kGemeld: 'Gemeld, dank je',
       kTeller: n => `${n} ${n === 1 ? 'storingsmelding' : 'storingsmeldingen'}`, bedankt: 'Bedankt! Je melding is verstuurd. De status wordt binnen ongeveer 10 minuten bijgewerkt.',
@@ -241,7 +251,7 @@ kUit: n => `${n}: storing!`, kOk: n => `${n}: werkt!`, kKlikFix: 'klik om te mel
       uitleg: 'Days without data count as failure-free. At most one failure per day; failures on consecutive days count as one outage. From 9 November a heating outage is assumed when ΔT, measured by a Kamstrup Multical 403 heat meter, is below 2 K; between 9 March and 8 November an outage is assumed when 3 or more people reported it.',
       wd: ['Mo','Tu','We','Th','Fr','Sa','Su'], loc: 'en-GB', laden: 'Loading…', ja: 'Yes', nee: 'No',
       wacht: 'One moment, fetching data.', geenData: 'No current data. There may be an outage.', aan: 'The heating is on.', uit: 'The heating is off.',
-      liftAlle: 'All three lifts are out of service.', operationeel: 'operational', onderhoud: 'Maintenance', liftOkRest: 'The other lifts are working.', liftOnd: n => `${n}: scheduled maintenance.`, kOnd: n => `${n}: maintenance`, legOnd: 'Grey bar = scheduled maintenance', liftOk: 'All lifts are working.', liftEen: n => `${n} is out of service.`, liftMeer: (a, b) => `${a} and ${b} are out of service.`,
+      liftAlle: 'All three lifts are out of service.', bStart: 'Admin: start maintenance', bStop: 'Admin: end maintenance', bWacht: 'Sent, visible within ~5 min', bModus: 'Admin mode on', bUit: 'turn off', bOk: 'Sent for processing. The status changes within about 5 minutes.', kTellerWeer: (n, d) => `${n} of ${d} reports that it works again`, operationeel: 'operational', onderhoud: 'Maintenance', liftOkRest: 'The other lifts are working.', liftOnd: n => `${n}: scheduled maintenance.`, kOnd: n => `${n}: maintenance`, legOnd: 'Grey bar = scheduled maintenance', liftOk: 'All lifts are working.', liftEen: n => `${n} is out of service.`, liftMeer: (a, b) => `${a} and ${b} are out of service.`,
 kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report fixed', kKlikKapot: 'click to report broken',
       kBel: 'call or WhatsApp Vastgoedservice at', kBelApp: 'WhatsApp', kOnderhoud: 'Scheduled maintenance', kGemeld: 'Reported, thanks',
       kTeller: n => `${n} outage ${n === 1 ? 'report' : 'reports'}`, bedankt: 'Thanks! Your report has been sent. The status updates within about 10 minutes.',
@@ -475,7 +485,9 @@ kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report
     b.type = 'button'; b.className = 'lift-knop'; b.id = `knop-${l.id}`;
     b.onclick = () => meldLift(l, b.dataset.status);
     const bel = document.createElement('p'); bel.className = 'lift-bel'; bel.id = `bel-${l.id}`; bel.hidden = true;
-    w.append(b, bel);
+    const bh = document.createElement('button'); bh.type = 'button'; bh.className = 'lift-beheer'; bh.id = `beheer-${l.id}`; bh.hidden = true;
+    bh.onclick = () => beheer(l, bh.dataset.actie);
+    w.append(b, bel, bh);
     $('lift-knoppen').appendChild(w);
   }
   function renderLiftKnoppen(werkt) {
@@ -488,15 +500,58 @@ kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report
       b.className = ond ? 'lift-knop onderhoud' : ok ? 'lift-knop' : 'lift-knop uit';
       b.disabled = gemeld || b.dataset.bezig === '1';
       const klik = gemeld ? t().kGemeld : ok ? t().kKlikKapot : t().kKlikFix;
+      const nWeer = ond && liftLive && liftLive[l.id] ? (liftLive[l.id].reports || []).length : 0;
       b.innerHTML = `${ond ? t().kOnd(naam) : ok ? t().kOk(naam) : t().kUit(naam)}<small>${klik}</small>${ok && n > 0 ? `<small>${t().kTeller(n)}</small>` : ''}`;
       const bel = $(`bel-${l.id}`);
       bel.hidden = ok;
       bel.className = ond ? 'lift-bel onderhoud' : 'lift-bel';
+      if (nWeer) b.innerHTML += `<small>${t().kTellerWeer(nWeer, ONDERHOUD_KLAAR)}</small>`;
+      renderBeheer(l, ond);
       bel.innerHTML = ond ? t().kOnderhoud : `${t().kBel} <a href="tel:+31152516700">+31 15 251 6700</a> · <a href="https://wa.me/31152516700" target="_blank" rel="noopener">${t().kBelApp}</a>`;
     }
     $('lift-bericht').textContent = liftBericht ? liftBericht.tekst() : '';
     $('lift-bericht').className = liftBericht && liftBericht.soort === 'fout' ? 'lift-bericht fout' : 'lift-bericht';
   }
+  // ---- beheer (alleen zichtbaar met #beheer=<topic>) ----
+  function leesBeheerLink() {
+    const m = /^#beheer=(.*)$/.exec(location.hash);
+    if (!m) return;
+    const v = decodeURIComponent(m[1]);
+    if (v === 'uit') opslag.set('beheer', '');
+    else if (BEHEER_GELDIG.test(v)) opslag.set('beheer', v);
+    history.replaceState(null, '', location.pathname + location.search);   // geheim niet in de adresbalk laten staan
+  }
+  leesBeheerLink();
+  window.addEventListener('hashchange', () => { leesBeheerLink(); render(); });
+  const beheerTopic = () => { const v = opslag.get('beheer') || ''; return BEHEER_GELDIG.test(v) ? v : ''; };
+  function renderBeheer(l, ond) {
+    const bh = $(`beheer-${l.id}`), aan = !!beheerTopic();
+    bh.hidden = !aan;
+    $('beheer-balk').hidden = !aan;
+    if (aan) $('beheer-balk').innerHTML = `${t().bModus} · <button type="button" id="beheer-uit">${t().bUit}</button>`;
+    if (aan) $('beheer-uit').onclick = () => { opslag.set('beheer', ''); render(); };
+    if (!aan) return;
+    const actie = ond ? 'klaar' : 'onderhoud';
+    const wacht = (+opslag.get(`beheer:${l.id}:${actie}`) || 0) + 15 * 60 * 1000 > Date.now();
+    bh.dataset.actie = actie;
+    bh.disabled = wacht;
+    bh.textContent = wacht ? t().bWacht : ond ? t().bStop : t().bStart;
+  }
+  async function beheer(l, actie) {
+    const topic = beheerTopic();
+    if (!topic) return;
+    try {
+      const r = await fetch(`https://ntfy.sh/${topic}`, { method: 'POST', body: `${l.id} ${actie}` });
+      if (!r.ok) throw new Error(r.status);
+      opslag.set(`beheer:${l.id}:${actie}`, String(Date.now()));
+      opslag.set(`beheer:${l.id}:${actie === 'klaar' ? 'onderhoud' : 'klaar'}`, '');
+      liftBericht = { soort: 'ok', tekst: () => t().bOk };
+    } catch (e) {
+      liftBericht = { soort: 'fout', tekst: () => t().fout };
+    }
+    render();
+  }
+
   async function meldLift(l, status) {
     const b = $(`knop-${l.id}`);
     b.dataset.bezig = '1'; render();

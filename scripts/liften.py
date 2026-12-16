@@ -10,10 +10,13 @@ Draait elke 5 minuten als GitHub Action (.github/workflows/liften.yml):
                                minuten storing / onderhoud op die dag (Europe/Amsterdam)
        <lift>-status.json      {"working": true, "maintenance": false, "updated": ..., "reports": [...], ...}
 
-Onderhoud: de beheerder zet in de gist "maintenance": true in <lift>-status.json (en later weer
-false). Vanaf dat moment telt de lift niet als storing: een lopende storing wordt dan afgesloten,
-meldingen "kapot" worden genegeerd en een melding "werkt" beëindigt het onderhoud. Onderhoudstijd
-telt niet mee in de betrouwbaarheid.
+Onderhoud zet de beheerder aan en uit op twee manieren:
+  - met de verborgen beheerknoppen op de site (www.balpol3.eu/#beheer=<geheim topic>); die sturen
+    "<lift> onderhoud" of "<lift> klaar" naar het geheime ntfy-topic NTFY_ADMIN_TOPIC (repo-secret),
+  - of door in de gist "maintenance": true / false te zetten in <lift>-status.json.
+Vanaf dat moment telt de lift niet als storing: een lopende storing wordt afgesloten, meldingen
+"kapot" worden genegeerd, en ONDERHOUD_KLAAR meldingen "werkt" van bewoners beëindigen het onderhoud.
+Onderhoudstijd telt niet mee in de betrouwbaarheid.
 
 Een melding is een ntfy-bericht met tekst "<lift> <status>", bv. "lift1 kapot".
 Nodig: omgevingsvariabelen NTFY_TOPIC en GIST_TOKEN (classic token met scope 'gist').
@@ -27,6 +30,7 @@ import urllib.request
 from zoneinfo import ZoneInfo
 
 TOPIC = os.environ.get("NTFY_TOPIC", "")
+ADMIN_TOPIC = os.environ.get("NTFY_ADMIN_TOPIC", "")   # geheim; leeg = geen beheerknoppen
 NTFY = os.environ.get("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
 GIST_ID = os.environ.get("GIST_ID", "9a352e8456518ecab4a31a475d8ccdbd")
 GIST_API = os.environ.get("GIST_API", "https://api.github.com").rstrip("/")
@@ -34,6 +38,7 @@ TOKEN = os.environ.get("GIST_TOKEN", "")
 TZ = ZoneInfo("Europe/Amsterdam")
 LIFTS = ["lift1", "lift2", "dienstlift"]
 DREMPEL = 3
+ONDERHOUD_KLAAR = 2    # meldingen "werkt" van bewoners die onderhoud beëindigen
 VENSTER = 4 * 3600     # s: DREMPEL meldingen binnen dit venster = storing; oudere meldingen vervallen
 BUNDEL = "all.json"    # alle gist-bestanden in één, door de website via de raw-URL gelezen (geen API-limiet)
 ONTHOUD_IDS = 100      # laatst verwerkte ntfy-ids per lift (tegen dubbel tellen)
@@ -82,9 +87,9 @@ def alle_inhoud(g):
 
 
 # ---- ntfy ------------------------------------------------------------------
-def haal_berichten(vanaf):
+def haal_berichten(vanaf, topic=None):
     since = str(max(0, vanaf - 60)) if vanaf else "12h"   # kleine overlap; ids voorkomen dubbel tellen
-    with urllib.request.urlopen(f"{NTFY}/{TOPIC}/json?poll=1&since={since}", timeout=30) as r:
+    with urllib.request.urlopen(f"{NTFY}/{topic or TOPIC}/json?poll=1&since={since}", timeout=30) as r:
         regels = r.read().decode("utf-8").splitlines()
     uit = []
     for regel in regels:
@@ -131,6 +136,7 @@ class Liften:
             s.setdefault("maintenance_since", None)
             s.setdefault("maintenance_base_minutes", 0)
             s.setdefault("ntfy", {"until": 0, "ids": []})
+            s.setdefault("ntfy_admin", {"until": 0, "ids": []})
             self.status[l] = s
 
     def dagbestand(self, l, d):
@@ -183,9 +189,11 @@ class Liften:
         s = self.status[l]
         self.vervallen(s, t)
         if s["maintenance"]:
-            # tijdens onderhoud: "kapot" negeren, "werkt" (na de start) beëindigt het onderhoud
+            # tijdens onderhoud: "kapot" negeren; ONDERHOUD_KLAAR meldingen "werkt" (na de start) beëindigen het
             if status == "werkt" and t >= (s["maintenance_since"] or 0):
-                self.stop_onderhoud(l, t)
+                s["reports"].append(t)
+                if len(s["reports"]) >= ONDERHOUD_KLAAR:
+                    self.stop_onderhoud(l, t)
             return
         if status == "kapot" and s["working"]:
             s["reports"].append(t)
@@ -219,20 +227,32 @@ def main():
             s["maintenance"] = True      # zodat stop_onderhoud de minuten afsluit
             L.stop_onderhoud(l, nu)
 
-    vanaf = min(s["ntfy"]["until"] for s in L.status.values())
-    berichten = haal_berichten(vanaf)
+    # meldingen van bewoners en (als ingesteld) van de beheerder, samen op tijd gesorteerd
+    berichten = [("ntfy", m) for m in haal_berichten(min(s["ntfy"]["until"] for s in L.status.values()))]
+    if ADMIN_TOPIC:
+        berichten += [("ntfy_admin", m) for m in
+                      haal_berichten(min(s["ntfy_admin"]["until"] for s in L.status.values()), ADMIN_TOPIC)]
+    berichten.sort(key=lambda b: (b[1].get("time", 0), b[0] == "ntfy", b[1].get("id", "")))
+    geldig = {"ntfy": ("kapot", "werkt"), "ntfy_admin": ("onderhoud", "klaar")}
     n = 0
-    for m in berichten:
+    for bron, m in berichten:
         delen = str(m.get("message", "")).strip().lower().split()
-        if len(delen) != 2 or delen[0] not in LIFTS or delen[1] not in ("kapot", "werkt"):
+        if len(delen) != 2 or delen[0] not in LIFTS or delen[1] not in geldig[bron]:
             continue
         l, t = delen[0], int(m.get("time", 0))
         s = L.status[l]
-        if m.get("id") in s["ntfy"]["ids"] or t < s["ntfy"]["until"] - 60:
+        if m.get("id") in s[bron]["ids"] or t < s[bron]["until"] - 60:
             continue
-        L.melding(l, delen[1], t)
-        s["ntfy"]["until"] = max(s["ntfy"]["until"], t)
-        s["ntfy"]["ids"] = (s["ntfy"]["ids"] + [m["id"]])[-ONTHOUD_IDS:]
+        if delen[1] == "onderhoud":
+            if not s["maintenance"]:
+                L.start_onderhoud(l, t)
+        elif delen[1] == "klaar":
+            if s["maintenance"]:
+                L.stop_onderhoud(l, t)
+        else:
+            L.melding(l, delen[1], t)
+        s[bron]["until"] = max(s[bron]["until"], t)
+        s[bron]["ids"] = (s[bron]["ids"] + [m["id"]])[-ONTHOUD_IDS:]
         n += 1
 
     nu = int(time.time())
