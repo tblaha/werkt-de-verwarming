@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verwerkt liftmeldingen van bewoners en schrijft het resultaat naar de gist.
+"""Verwerkt meldingen van bewoners over liften, wasmachines en drogers en schrijft het resultaat naar de gist.
 
 Draait elke 5 minuten als GitHub Action (.github/workflows/liften.yml):
   1. haalt nieuwe meldingen op van het ntfy-topic (de knoppen op index.html sturen ze daarheen),
@@ -36,7 +36,10 @@ GIST_ID = os.environ.get("GIST_ID", "9a352e8456518ecab4a31a475d8ccdbd")
 GIST_API = os.environ.get("GIST_API", "https://api.github.com").rstrip("/")
 TOKEN = os.environ.get("GIST_TOKEN", "")
 TZ = ZoneInfo("Europe/Amsterdam")
-LIFTS = ["lift1", "lift2", "dienstlift"]
+# Alle apparaten met meldknoppen (zelfde ids als GROEPEN in index.html): liften, wasmachines, drogers
+LIFTS = (["lift1", "lift2", "dienstlift"]
+         + [f"wasmachine{i}" for i in range(1, 5)]
+         + [f"droger{i}" for i in range(1, 4)])
 DREMPEL = 3
 ONDERHOUD_KLAAR = 2    # meldingen "werkt" van bewoners die onderhoud beëindigen
 VENSTER = 4 * 3600     # s: DREMPEL meldingen binnen dit venster = storing; oudere meldingen vervallen
