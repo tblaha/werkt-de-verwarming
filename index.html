@@ -244,6 +244,13 @@
       en: { kop: 'Dryers', vraag: 'Are the dryers working?', alle: 'All three dryers are out of service.', ok: 'All dryers are working.', okRest: 'The other dryers are working.',
             leg: 'Red bar = dryer out of service (1 · 2 · 3)', legAlle: 'Red cell = all three out of service' } }
   ];
+  // wie bel je bij een storing (per groep)
+  const CONTACT = {
+    liften:  { naam: 'Skylift',          tel: '+31885051505', toon: '+31 88 505 1505', whatsapp: false },
+    was:     { naam: 'Vastgoedservice',  tel: '+31152516700', toon: '+31 15 251 6700', whatsapp: true },
+    drogers: { naam: 'Vastgoedservice',  tel: '+31152516700', toon: '+31 15 251 6700', whatsapp: true }
+  };
+  for (const g of GROEPEN) g.contact = CONTACT[g.id];
   for (const g of GROEPEN) for (const l of g.items) l.groep = g;
   const ITEMS = GROEPEN.flatMap(g => g.items);
   // -------------------------------------------------------------------------
@@ -261,7 +268,7 @@
       wacht: 'Even geduld, gegevens worden opgehaald.', geenData: 'Geen actuele gegevens. Er is mogelijk een storing.', aan: 'De verwarming brandt.', uit: 'De verwarming staat uit.',
       liftAlle: 'Alle drie de liften zijn buiten dienst.', bStart: 'Beheer: onderhoud starten', bStop: 'Beheer: onderhoud beëindigen', bWacht: 'Doorgegeven, binnen ~5 min zichtbaar', bModus: 'Beheermodus actief', bUit: 'afsluiten', bOk: 'Doorgegeven aan de verwerking. De status verandert binnen ongeveer 5 minuten.', kTellerWeer: (n, d) => `${n} van ${d} meldingen dat hij weer werkt`, operationeel: 'operationeel', onderhoud: 'Onderhoud', liftOkRest: 'De andere liften werken.', liftOnd: n => `${n}: gepland onderhoud.`, kOnd: n => `${n}: onderhoud`, legOnd: 'Grijs streepje = gepland onderhoud', liftOk: 'Alle liften werken.', liftEen: n => `${n} is buiten dienst.`, liftMeer: (a, b) => `${a} en ${b} zijn buiten dienst.`,
 kUit: n => `${n}: storing!`, kOk: n => `${n}: werkt!`, kKlikFix: 'klik om te melden dat hij weer werkt', kKlikKapot: 'klik om een storing te melden',
-      kBel: 'bel of app Vastgoedservice op', kBelApp: 'WhatsApp', kOnderhoud: 'Gepland onderhoud', kGemeld: 'Gemeld, dank je',
+      kBel: (n, app) => app ? `bel of app ${n} op` : `bel ${n} op`, kBelApp: 'WhatsApp', kOnderhoud: 'Gepland onderhoud', kGemeld: 'Gemeld, dank je',
       kTeller: n => `${n} ${n === 1 ? 'storingsmelding' : 'storingsmeldingen'}`, bedankt: 'Bedankt! Je melding is verstuurd. De status wordt binnen ongeveer 10 minuten bijgewerkt.',
       fout: 'Versturen is niet gelukt. Controleer je internetverbinding en probeer het opnieuw.', liftKop: 'Liften', liftVraag: 'Werken de liften?', liftUpd: 'Laatste melding',
       liften: { titel: 'Betrouwbaarheid liften sinds 1 december 2026', uitleg: 'Storingen worden gemeld door bewoners met de knoppen hierboven: een lift gaat op storing na 3 meldingen binnen 4 uur en weer in dienst na één melding dat hij werkt. Gepland onderhoud telt niet als storing. Dagen zonder melding tellen als storingsvrij. Elke lift wordt apart geteld: maximaal één storing per lift per dag; opeenvolgende dagen tellen als één storing.' },
@@ -281,7 +288,7 @@ kUit: n => `${n}: storing!`, kOk: n => `${n}: werkt!`, kKlikFix: 'klik om te mel
       wacht: 'One moment, fetching data.', geenData: 'No current data. There may be an outage.', aan: 'The heating is on.', uit: 'The heating is off.',
       liftAlle: 'All three lifts are out of service.', bStart: 'Admin: start maintenance', bStop: 'Admin: end maintenance', bWacht: 'Sent, visible within ~5 min', bModus: 'Admin mode on', bUit: 'turn off', bOk: 'Sent for processing. The status changes within about 5 minutes.', kTellerWeer: (n, d) => `${n} of ${d} reports that it works again`, operationeel: 'operational', onderhoud: 'Maintenance', liftOkRest: 'The other lifts are working.', liftOnd: n => `${n}: scheduled maintenance.`, kOnd: n => `${n}: maintenance`, legOnd: 'Grey bar = scheduled maintenance', liftOk: 'All lifts are working.', liftEen: n => `${n} is out of service.`, liftMeer: (a, b) => `${a} and ${b} are out of service.`,
 kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report fixed', kKlikKapot: 'click to report broken',
-      kBel: 'call or WhatsApp Vastgoedservice at', kBelApp: 'WhatsApp', kOnderhoud: 'Scheduled maintenance', kGemeld: 'Reported, thanks',
+      kBel: (n, app) => app ? `call or WhatsApp ${n} at` : `call ${n} at`, kBelApp: 'WhatsApp', kOnderhoud: 'Scheduled maintenance', kGemeld: 'Reported, thanks',
       kTeller: n => `${n} outage ${n === 1 ? 'report' : 'reports'}`, bedankt: 'Thanks! Your report has been sent. The status updates within about 10 minutes.',
       fout: 'Sending failed. Check your internet connection and try again.', liftKop: 'Lifts', liftVraag: 'Are the lifts working?', liftUpd: 'Last report',
       liften: { titel: 'Lift reliability since 1 December 2026', uitleg: 'Outages are reported by residents with the buttons above: a lift is marked out of service after 3 reports within 4 hours, and back in service after one report that it works. Scheduled maintenance does not count as an outage. Days without a report count as failure-free. Each lift is counted separately: at most one outage per lift per day; consecutive days count as one outage.' },
@@ -543,7 +550,9 @@ kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report
       bel.className = ond ? 'lift-bel onderhoud' : 'lift-bel';
       if (nWeer) b.innerHTML += `<small>${t().kTellerWeer(nWeer, ONDERHOUD_KLAAR)}</small>`;
       renderBeheer(l, ond);
-      bel.innerHTML = ond ? t().kOnderhoud : `${t().kBel} <a href="tel:+31152516700">+31 15 251 6700</a> · <a href="https://wa.me/31152516700" target="_blank" rel="noopener">${t().kBelApp}</a>`;
+      const c = l.groep.contact;
+      bel.innerHTML = ond ? t().kOnderhoud : `${t().kBel(c.naam, c.whatsapp)} <a href="tel:${c.tel}">${c.toon}</a>`
+        + (c.whatsapp ? ` · <a href="https://wa.me/${c.tel.slice(1)}" target="_blank" rel="noopener">${t().kBelApp}</a>` : '');
     }
     $(`${g.id}-bericht`).textContent = g.bericht ? g.bericht.tekst() : '';
     $(`${g.id}-bericht`).className = g.bericht && g.bericht.soort === 'fout' ? 'lift-bericht fout' : 'lift-bericht';
