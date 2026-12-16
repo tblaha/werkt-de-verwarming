@@ -13,6 +13,7 @@
     --teal: #4f7a7b;   /* tegel */
     --wit: #ffffff;
     --rood: #db0029;
+    --amber: #b86e00;  /* deels werkend */
     --grijs: #6b6b6b;
   }
   * { box-sizing: border-box; }
@@ -93,11 +94,15 @@
   .lift-live .toel2 { margin: 0; font-size: clamp(1rem, 2.5vw, 1.3rem); font-weight: 600; }
   .lift-live .upd2 { margin: 6px 0 0; font-size: .8rem; opacity: .7; }
   .lift-live.alle-uit .antwoord2 { color: var(--rood); }
+  .lift-live.deels .antwoord2, .lift-live.deels .lift-sub { color: var(--amber); }
+  .lift-sub { margin: -.1em 0 .2em; font-size: clamp(1rem, 2.5vw, 1.3rem); font-weight: 700; }
+  .lift-sub:empty { display: none; }
 
   /* liften: kalender met een streepje per lift */
   .cal-raster .dag .seg { display: flex; gap: 2px; justify-content: center; margin-top: 3px; }
   .cal-raster .dag .seg i { width: 7px; height: 4px; border-radius: 1px; background: rgb(0 0 0 / .12); }
   .cal-raster .dag .seg i.x { background: var(--rood); }
+  .cal-raster .dag .seg i.o { background: var(--grijs); }
   .cal-raster .dag.uit .seg i { background: rgb(255 255 255 / .9); }
 
   /* liften: statistiek per lift */
@@ -113,6 +118,8 @@
   .lift-knop { width: 100%; border: 2px solid var(--blauw); border-radius: 8px; padding: 12px 14px; cursor: pointer;
     font: inherit; font-weight: 700; font-size: .95rem; color: var(--blauw); background: var(--wit); }
   .lift-knop.uit { background: var(--rood); border-color: var(--rood); color: var(--wit); }
+  .lift-knop.onderhoud { background: #dfe3e3; border-color: var(--grijs); color: var(--blauw); }
+  .lift-bel.onderhoud { color: var(--grijs); }
   .lift-knop small { display: block; font-weight: 500; font-size: .72rem; opacity: .9; margin-top: 2px; }
   .lift-knop:disabled { opacity: .5; cursor: default; }
   .lift-bel { margin: 6px 0 0; font-size: .8rem; font-weight: 600; color: var(--rood); }
@@ -156,6 +163,7 @@
   <div class="lift-live" id="lift-live">
     <p class="vraag2" id="lift-vraag"></p>
     <p class="antwoord2" id="lift-antwoord">–</p>
+    <p class="lift-sub" id="lift-sub"></p>
     <div class="lift-knoppen" id="lift-knoppen"></div>
     <p class="lift-bericht" id="lift-bericht" role="status" aria-live="polite"></p>
     <p class="toel2" id="lift-toel"></p>
@@ -214,12 +222,12 @@
       uitleg: 'Dagen zonder gegevens tellen als storingsvrij. Maximaal één storing per dag; storingen op opeenvolgende dagen tellen als één storing. Vanaf 9 november wordt een storing aangenomen als ΔT, gemeten door een Kamstrup Multical 403, lager is dan 2 K; tussen 9 maart en 8 november is een storing aangenomen als 3 of meer mensen die meldden.',
       wd: ['ma','di','wo','do','vr','za','zo'], loc: 'nl-NL', laden: 'Laden…', ja: 'Ja', nee: 'Nee',
       wacht: 'Even geduld, gegevens worden opgehaald.', geenData: 'Geen actuele gegevens. Er is mogelijk een storing.', aan: 'De verwarming brandt.', uit: 'De verwarming staat uit.',
-      liftAlle: 'Alle drie de liften zijn buiten dienst.', liftOk: 'Alle liften werken.', liftEen: n => `${n} is buiten dienst.`, liftMeer: (a, b) => `${a} en ${b} zijn buiten dienst.`,
+      liftAlle: 'Alle drie de liften zijn buiten dienst.', operationeel: 'operationeel', onderhoud: 'Onderhoud', liftOkRest: 'De andere liften werken.', liftOnd: n => `${n}: gepland onderhoud.`, kOnd: n => `${n}: onderhoud`, legOnd: 'Grijs streepje = gepland onderhoud', liftOk: 'Alle liften werken.', liftEen: n => `${n} is buiten dienst.`, liftMeer: (a, b) => `${a} en ${b} zijn buiten dienst.`,
 kUit: n => `${n}: storing!`, kOk: n => `${n}: werkt!`, kKlikFix: 'klik om te melden dat hij weer werkt', kKlikKapot: 'klik om een storing te melden',
       kBel: 'bel of app Vastgoedservice op', kBelApp: 'WhatsApp', kOnderhoud: 'Gepland onderhoud', kGemeld: 'Gemeld, dank je',
       kTeller: n => `${n} ${n === 1 ? 'storingsmelding' : 'storingsmeldingen'}`, bedankt: 'Bedankt! Je melding is verstuurd. De status wordt binnen ongeveer 10 minuten bijgewerkt.',
       fout: 'Versturen is niet gelukt. Controleer je internetverbinding en probeer het opnieuw.', liftKop: 'Liften', liftVraag: 'Werken de liften?', liftUpd: 'Laatste melding',
-      liften: { titel: 'Betrouwbaarheid liften sinds 1 december 2026', uitleg: 'Storingen worden gemeld door bewoners met de knoppen hierboven: een lift gaat op storing na 3 meldingen binnen 4 uur en weer in dienst na één melding dat hij werkt. Dagen zonder melding tellen als storingsvrij. Elke lift wordt apart geteld: maximaal één storing per lift per dag; opeenvolgende dagen tellen als één storing.' },
+      liften: { titel: 'Betrouwbaarheid liften sinds 1 december 2026', uitleg: 'Storingen worden gemeld door bewoners met de knoppen hierboven: een lift gaat op storing na 3 meldingen binnen 4 uur en weer in dienst na één melding dat hij werkt. Gepland onderhoud telt niet als storing. Dagen zonder melding tellen als storingsvrij. Elke lift wordt apart geteld: maximaal één storing per lift per dag; opeenvolgende dagen tellen als één storing.' },
       legLift: 'Rood streepje = lift buiten dienst (1 · 2 · D)', legLiftAlle: 'Rood vak = alle drie buiten dienst'
     },
     en: {
@@ -233,12 +241,12 @@ kUit: n => `${n}: storing!`, kOk: n => `${n}: werkt!`, kKlikFix: 'klik om te mel
       uitleg: 'Days without data count as failure-free. At most one failure per day; failures on consecutive days count as one outage. From 9 November a heating outage is assumed when ΔT, measured by a Kamstrup Multical 403 heat meter, is below 2 K; between 9 March and 8 November an outage is assumed when 3 or more people reported it.',
       wd: ['Mo','Tu','We','Th','Fr','Sa','Su'], loc: 'en-GB', laden: 'Loading…', ja: 'Yes', nee: 'No',
       wacht: 'One moment, fetching data.', geenData: 'No current data. There may be an outage.', aan: 'The heating is on.', uit: 'The heating is off.',
-      liftAlle: 'All three lifts are out of service.', liftOk: 'All lifts are working.', liftEen: n => `${n} is out of service.`, liftMeer: (a, b) => `${a} and ${b} are out of service.`,
+      liftAlle: 'All three lifts are out of service.', operationeel: 'operational', onderhoud: 'Maintenance', liftOkRest: 'The other lifts are working.', liftOnd: n => `${n}: scheduled maintenance.`, kOnd: n => `${n}: maintenance`, legOnd: 'Grey bar = scheduled maintenance', liftOk: 'All lifts are working.', liftEen: n => `${n} is out of service.`, liftMeer: (a, b) => `${a} and ${b} are out of service.`,
 kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report fixed', kKlikKapot: 'click to report broken',
       kBel: 'call or WhatsApp Vastgoedservice at', kBelApp: 'WhatsApp', kOnderhoud: 'Scheduled maintenance', kGemeld: 'Reported, thanks',
       kTeller: n => `${n} outage ${n === 1 ? 'report' : 'reports'}`, bedankt: 'Thanks! Your report has been sent. The status updates within about 10 minutes.',
       fout: 'Sending failed. Check your internet connection and try again.', liftKop: 'Lifts', liftVraag: 'Are the lifts working?', liftUpd: 'Last report',
-      liften: { titel: 'Lift reliability since 1 December 2026', uitleg: 'Outages are reported by residents with the buttons above: a lift is marked out of service after 3 reports within 4 hours, and back in service after one report that it works. Days without a report count as failure-free. Each lift is counted separately: at most one outage per lift per day; consecutive days count as one outage.' },
+      liften: { titel: 'Lift reliability since 1 December 2026', uitleg: 'Outages are reported by residents with the buttons above: a lift is marked out of service after 3 reports within 4 hours, and back in service after one report that it works. Scheduled maintenance does not count as an outage. Days without a report count as failure-free. Each lift is counted separately: at most one outage per lift per day; consecutive days count as one outage.' },
       legLift: 'Red bar = lift out of service (1 · 2 · S)', legLiftAlle: 'Red cell = all three out of service'
     }
   };
@@ -355,11 +363,12 @@ kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report
       const k = key(y, m, d);
       const inRange = date >= start && date <= now;
       if (S.lifts) {
-        const o = S.days[k] || {};
-        const mins = LIFTS.map(l => +o[l.id] || 0);
+        const o = S.days[k] || {}, ond = (S.onderhoud || {})[k] || {};
+        const mins = LIFTS.map(l => +o[l.id] || 0), omins = LIFTS.map(l => +ond[l.id] || 0);
         const alle = inRange && mins.every(v => v > 0);
-        const tip = LIFTS.filter((l, i) => mins[i] > 0).map(l => `${liftNaam(l)}: ${o[l.id]} min`).join(' · ');
-        const segs = inRange ? `<span class="seg">${mins.map(v => `<i${v > 0 ? ' class="x"' : ''}></i>`).join('')}</span>` : '';
+        const tip = LIFTS.map((l, i) => [mins[i] > 0 ? `${liftNaam(l)}: ${mins[i]} min` : '',
+            omins[i] > 0 ? `${liftNaam(l)}: ${omins[i]} min ${t().onderhoud.toLowerCase()}` : '']).flat().filter(Boolean).join(' · ');
+        const segs = inRange ? `<span class="seg">${mins.map((v, i) => `<i${v > 0 ? ' class="x"' : omins[i] > 0 ? ' class="o"' : ''}></i>`).join('')}</span>` : '';
         h += `<div class="${!inRange ? 'dag buiten' : alle ? 'dag uit' : 'dag'}"${tip ? ` title="${tip}"` : ''}>${d}${segs}</div>`;
         continue;
       }
@@ -390,7 +399,7 @@ kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report
       $(`${id}-st-mot-l`).textContent = t().mot; $(`${id}-st-n-l`).textContent = t().n;
       for (const i of STATS) $(`${id}-st-${i}-s`).textContent = t()[`${i}_s`];
       $(`${id}-st-uitleg`).textContent = t()[id].uitleg || t().uitleg;
-      $(`${id}-cal-leg`).textContent = (S.lifts ? [t().legOk, t().legLift, t().legLiftAlle]
+      $(`${id}-cal-leg`).textContent = (S.lifts ? [t().legOk, t().legLift, t().legOnd, t().legLiftAlle]
         : S.noDataBefore ? [t().legOk, t().legUit, t().legNo] : [t().legOk, t().legUit]).join(' · ');
       if (S.lifts) for (const l of LIFTS) $(`${id}-th-${l.id}`).textContent = liftNaam(l);
       renderCal(id); renderStats(id);
@@ -426,22 +435,28 @@ kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report
     document.title = `${t().vraag} ${$('antwoord').textContent}`;
   }
 
-  // Live liftstatus. "Nee" zodra één lift buiten dienst is.
+  // Live liftstatus. Liften in onderhoud tellen niet mee. Van de rest:
+  // alle werken -> "Ja"; een deel -> "1/2" (amber) + "operationeel"; geen -> "Nee".
+  const inOnderhoud = l => !!(liftLive && liftLive[l.id] && liftLive[l.id].maintenance);
   function renderLiftLive() {
     const box = $('lift-live');
     const werkt = l => !(liftLive && liftLive[l.id] && liftLive[l.id].working === false);
     renderLiftKnoppen(werkt);
     if (!liftLive) { $('lift-antwoord').textContent = '…'; return; }
-    const uit = LIFTS.filter(l => !werkt(l));
-    const alle = uit.length === LIFTS.length;
-    box.className = uit.length ? 'lift-live alle-uit' : 'lift-live';
-    $('lift-antwoord').textContent = uit.length ? t().nee : t().ja;
-    const namen = uit.map(l => liftNaam(l));
-    $('lift-toel').textContent =
-        alle ? t().liftAlle
-      : uit.length === 0 ? t().liftOk
-      : uit.length === 1 ? t().liftEen(namen[0])
-      : t().liftMeer(namen.slice(0, -1).join(', '), namen[namen.length - 1]);
+    const ond = LIFTS.filter(inOnderhoud), telt = LIFTS.filter(l => !inOnderhoud(l));
+    const uit = telt.filter(l => !werkt(l)), aan = telt.length - uit.length;
+    const soort = !telt.length ? 'onderhoud' : !uit.length ? 'ja' : !aan ? 'nee' : 'deels';
+    box.className = { nee: 'lift-live alle-uit', deels: 'lift-live deels' }[soort] || 'lift-live';
+    $('lift-antwoord').textContent = { ja: t().ja, nee: t().nee, onderhoud: t().onderhoud }[soort] || `${aan}/${telt.length}`;
+    $('lift-sub').textContent = soort === 'deels' ? t().operationeel : '';
+    const namen = uit.map(l => liftNaam(l)), lijst = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} ${lang === 'nl' ? 'en' : 'and'} ${a[a.length - 1]}`;
+    const delen = [];
+    if (uit.length === LIFTS.length) delen.push(t().liftAlle);
+    else if (uit.length === 1) delen.push(t().liftEen(namen[0]));
+    else if (uit.length > 1) delen.push(t().liftMeer(namen.slice(0, -1).join(', '), namen[namen.length - 1]));
+    else if (telt.length) delen.push(ond.length ? t().liftOkRest : t().liftOk);
+    if (ond.length) delen.push(t().liftOnd(lijst(ond.map(l => liftNaam(l)))));
+    $('lift-toel').textContent = delen.join(' ');
     const u = Math.max(0, ...LIFTS.map(l => +(liftLive[l.id] || {}).updated || 0));
     const dt = u ? new Date(u * 1000) : null;
     $('lift-upd').textContent = dt && !isNaN(dt)
@@ -465,18 +480,19 @@ kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report
   }
   function renderLiftKnoppen(werkt) {
     for (const l of LIFTS) {
-      const b = $(`knop-${l.id}`), ok = werkt(l), status = ok ? 'kapot' : 'werkt';
+      const b = $(`knop-${l.id}`), ond = inOnderhoud(l), ok = werkt(l) && !ond, status = ok ? 'kapot' : 'werkt';
       const naam = liftNaam(l);
       const n = ok && liftLive && liftLive[l.id] ? (liftLive[l.id].reports || []).length : 0;
       const gemeld = (+opslag.get(`meld:${l.id}:${status}`) || 0) + OPNIEUW > Date.now();
       b.dataset.status = status;
-      b.className = ok ? 'lift-knop' : 'lift-knop uit';
+      b.className = ond ? 'lift-knop onderhoud' : ok ? 'lift-knop' : 'lift-knop uit';
       b.disabled = gemeld || b.dataset.bezig === '1';
       const klik = gemeld ? t().kGemeld : ok ? t().kKlikKapot : t().kKlikFix;
-      b.innerHTML = `${ok ? t().kOk(naam) : t().kUit(naam)}<small>${klik}</small>${ok && n > 0 ? `<small>${t().kTeller(n)}</small>` : ''}`;
+      b.innerHTML = `${ond ? t().kOnd(naam) : ok ? t().kOk(naam) : t().kUit(naam)}<small>${klik}</small>${ok && n > 0 ? `<small>${t().kTeller(n)}</small>` : ''}`;
       const bel = $(`bel-${l.id}`);
       bel.hidden = ok;
-      bel.innerHTML = l.id === 'dienstlift' ? t().kOnderhoud : `${t().kBel} <a href="tel:+31152516700">+31 15 251 6700</a> · <a href="https://wa.me/31152516700" target="_blank" rel="noopener">${t().kBelApp}</a>`;
+      bel.className = ond ? 'lift-bel onderhoud' : 'lift-bel';
+      bel.innerHTML = ond ? t().kOnderhoud : `${t().kBel} <a href="tel:+31152516700">+31 15 251 6700</a> · <a href="https://wa.me/31152516700" target="_blank" rel="noopener">${t().kBelApp}</a>`;
     }
     $('lift-bericht').textContent = liftBericht ? liftBericht.tekst() : '';
     $('lift-bericht').className = liftBericht && liftBericht.soort === 'fout' ? 'lift-bericht fout' : 'lift-bericht';
@@ -538,13 +554,18 @@ kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report
       if (files) {
         const s = direct || JSON.parse(files['status.json'].content);
         last = { value: +s.value, updated: +s.updated };
-        const next = { heating: {}, internet: {} }, liftDag = {}, live = {};
+        const next = { heating: {}, internet: {} }, liftDag = {}, liftOnd = {}, live = {};
         const ids = LIFTS.map(l => l.id).join('|');
         await Promise.all(Object.entries(files).map(async ([name, f]) => {
           const ls = new RegExp(`^(${ids})-status\\.json$`).exec(name);
           if (ls) { try { live[ls[1]] = JSON.parse(f.content); } catch (e) {} return; }
           const ld = new RegExp(`^(${ids})-(\\d{4}-\\d{2}-\\d{2})\\.json$`).exec(name);
-          if (ld) { (liftDag[ld[2]] || (liftDag[ld[2]] = {}))[ld[1]] = parseMinutes(f.content); return; }
+          if (ld) {
+            (liftDag[ld[2]] || (liftDag[ld[2]] = {}))[ld[1]] = parseMinutes(f.content);
+            let m = 0; try { m = +JSON.parse(f.content).maintenance_minutes || 0; } catch (e) {}
+            if (m) (liftOnd[ld[2]] || (liftOnd[ld[2]] = {}))[ld[1]] = m;
+            return;
+          }
           const m = /^(heating|internet)-(\d{4}-\d{2}-\d{2})\.json$/.exec(name);
           if (!m) return;
           let txt = f.content;
@@ -554,7 +575,7 @@ kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report
           next[m[1]][m[2]] = parseMinutes(txt);
         }));
         for (const id of Object.keys(next)) { SETS[id].days = next[id]; renderCal(id); renderStats(id); }
-        SETS.liften.days = liftDag; liftLive = live;
+        SETS.liften.days = liftDag; SETS.liften.onderhoud = liftOnd; liftLive = live;
         renderCal('liften'); renderStats('liften');
       }
     } catch (e) { /* laatste stand houden; staleness vangt het op */ }

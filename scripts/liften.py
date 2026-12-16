@@ -6,8 +6,14 @@ Draait elke 5 minuten als GitHub Action (.github/workflows/liften.yml):
   2. past de regels toe: DREMPEL meldingen "kapot" binnen VENSTER (4 uur) -> storing
      (vanaf de eerste van die meldingen); 1 melding "werkt" -> storing voorbij,
   3. schrijft naar de gist, in hetzelfde formaat als heating/internet:
-       <lift>-jjjj-mm-dd.json  {"outage_minutes": n}   minuten storing op die dag (Europe/Amsterdam)
-       <lift>-status.json      {"working": true, "updated": ..., "reports": [...], ...}
+       <lift>-jjjj-mm-dd.json  {"outage_minutes": n, "maintenance_minutes": m}
+                               minuten storing / onderhoud op die dag (Europe/Amsterdam)
+       <lift>-status.json      {"working": true, "maintenance": false, "updated": ..., "reports": [...], ...}
+
+Onderhoud: de beheerder zet in de gist "maintenance": true in <lift>-status.json (en later weer
+false). Vanaf dat moment telt de lift niet als storing: een lopende storing wordt dan afgesloten,
+meldingen "kapot" worden genegeerd en een melding "werkt" beëindigt het onderhoud. Onderhoudstijd
+telt niet mee in de betrouwbaarheid.
 
 Een melding is een ntfy-bericht met tekst "<lift> <status>", bv. "lift1 kapot".
 Nodig: omgevingsvariabelen NTFY_TOPIC en GIST_TOKEN (classic token met scope 'gist').
@@ -121,21 +127,53 @@ class Liften:
             s.setdefault("reports", [])
             s.setdefault("outage_since", None)
             s.setdefault("outage_base_minutes", 0)
+            s.setdefault("maintenance", False)
+            s.setdefault("maintenance_since", None)
+            s.setdefault("maintenance_base_minutes", 0)
             s.setdefault("ntfy", {"until": 0, "ids": []})
             self.status[l] = s
 
-    def dagminuten(self, l, d):
+    def dagbestand(self, l, d):
+        """Huidige inhoud van het dagbestand als dict (ook oude bestanden met alleen een getal)."""
         naam = f"{l}-{d.isoformat()}.json"
-        inh = self.schrijf.get(naam) or self.bestanden.get(naam) or {}
-        return float(inh.get("outage_minutes", 0)) if isinstance(inh, dict) else float(inh or 0)
+        inh = self.schrijf.get(naam, self.bestanden.get(naam))
+        if isinstance(inh, dict):
+            return dict(inh)
+        return {"outage_minutes": float(inh)} if inh else {}
+
+    def dagminuten(self, l, d, veld="outage_minutes"):
+        return float(self.dagbestand(l, d).get(veld, 0) or 0)
+
+    def schrijf_periode(self, l, van, tot, basis, veld):
+        """Minuten van [van, tot) in veld van de dagbestanden van l; basis = al aanwezig op de eerste dag."""
+        for d, m in per_dag(van, max(tot, van + 1)).items():
+            inh = self.dagbestand(l, d)
+            inh[veld] = max(1, round((basis if d == dag(van) else 0) + m))
+            self.schrijf[f"{l}-{d.isoformat()}.json"] = inh
 
     def schrijf_storing(self, l, tot):
         """Dagbestanden voor de lopende storing van l, tot tijdstip tot."""
         s = self.status[l]
-        van = s["outage_since"]
-        for d, m in per_dag(van, max(tot, van + 1)).items():
-            basis = s["outage_base_minutes"] if d == dag(van) else 0
-            self.schrijf[f"{l}-{d.isoformat()}.json"] = {"outage_minutes": max(1, round(basis + m))}
+        self.schrijf_periode(l, s["outage_since"], tot, s["outage_base_minutes"], "outage_minutes")
+
+    def schrijf_onderhoud(self, l, tot):
+        s = self.status[l]
+        self.schrijf_periode(l, s["maintenance_since"], tot, s["maintenance_base_minutes"], "maintenance_minutes")
+
+    def start_onderhoud(self, l, t):
+        """Onderhoud begint nu; een lopende storing telt alleen tot nu."""
+        s = self.status[l]
+        if not s["working"] and s["outage_since"] is not None:
+            self.schrijf_storing(l, t)
+        s.update(working=True, reports=[], outage_since=None, outage_base_minutes=0,
+                 maintenance=True, maintenance_since=t,
+                 maintenance_base_minutes=round(self.dagminuten(l, dag(t), "maintenance_minutes")))
+
+    def stop_onderhoud(self, l, t):
+        s = self.status[l]
+        if s["maintenance_since"] is not None:
+            self.schrijf_onderhoud(l, t)
+        s.update(working=True, reports=[], maintenance=False, maintenance_since=None, maintenance_base_minutes=0)
 
     @staticmethod
     def vervallen(s, t):
@@ -144,6 +182,11 @@ class Liften:
     def melding(self, l, status, t):
         s = self.status[l]
         self.vervallen(s, t)
+        if s["maintenance"]:
+            # tijdens onderhoud: "kapot" negeren, "werkt" (na de start) beëindigt het onderhoud
+            if status == "werkt" and t >= (s["maintenance_since"] or 0):
+                self.stop_onderhoud(l, t)
+            return
         if status == "kapot" and s["working"]:
             s["reports"].append(t)
             if len(s["reports"]) >= DREMPEL:
@@ -167,6 +210,15 @@ def main():
     voor = {l: json.dumps({k: v for k, v in s.items() if k != "updated"}, sort_keys=True)
             for l, s in L.status.items()}
 
+    # onderhoud aan/uit gezet door de beheerder in de gist
+    nu = int(time.time())
+    for l, s in L.status.items():
+        if s["maintenance"] and s["maintenance_since"] is None:
+            L.start_onderhoud(l, nu)
+        elif not s["maintenance"] and s["maintenance_since"] is not None:
+            s["maintenance"] = True      # zodat stop_onderhoud de minuten afsluit
+            L.stop_onderhoud(l, nu)
+
     vanaf = min(s["ntfy"]["until"] for s in L.status.values())
     berichten = haal_berichten(vanaf)
     n = 0
@@ -186,7 +238,9 @@ def main():
     nu = int(time.time())
     for l, s in L.status.items():
         L.vervallen(s, nu)
-        if not s["working"]:
+        if s["maintenance"]:
+            L.schrijf_onderhoud(l, nu)      # lopend onderhoud: dagbestanden bijwerken
+        elif not s["working"]:
             L.schrijf_storing(l, nu)        # lopende storing: dagbestanden bijwerken
         if (json.dumps({k: v for k, v in s.items() if k != "updated"}, sort_keys=True) != voor[l]
                 or f"{l}-status.json" not in bestanden):
