@@ -2,7 +2,8 @@
 """Verwerkt meldingen van bewoners over liften, wasmachines en drogers en schrijft het resultaat naar de gist.
 
 Draait elke 5 minuten als GitHub Action (.github/workflows/liften.yml):
-  1. haalt nieuwe meldingen op van het ntfy-topic (de knoppen op index.html sturen ze daarheen),
+  1. haalt nieuwe meldingen op uit de Google Sheet achter het Google Form "balpol3 meldingen"
+     (de knoppen op index.html vullen dat formulier op de achtergrond in),
   2. past de regels toe: DREMPEL meldingen "kapot" binnen VENSTER (4 uur) -> storing
      (vanaf de eerste van die meldingen); 1 melding "werkt" -> storing voorbij,
   3. schrijft naar de gist, in hetzelfde formaat als heating/internet:
@@ -11,17 +12,24 @@ Draait elke 5 minuten als GitHub Action (.github/workflows/liften.yml):
        <lift>-status.json      {"working": true, "maintenance": false, "updated": ..., "reports": [...], ...}
 
 Onderhoud zet de beheerder aan en uit op twee manieren:
-  - met de verborgen beheerknoppen op de site (www.balpol3.eu/#beheer=<geheim topic>); die sturen
-    "<lift> onderhoud" of "<lift> klaar" naar het geheime ntfy-topic NTFY_ADMIN_TOPIC (repo-secret),
+  - met de verborgen beheerknoppen op de site (www.balpol3.eu/#beheer=<geheime sleutel>); die vullen
+    het formulier in met status "onderhoud" of "klaar" en de sleutel; die telt alleen als hij gelijk
+    is aan het repo-secret BEHEER_SLEUTEL (of het oudere NTFY_ADMIN_TOPIC),
   - of door in de gist "maintenance": true / false te zetten in <lift>-status.json.
 Vanaf dat moment telt de lift niet als storing: een lopende storing wordt afgesloten, meldingen
 "kapot" worden genegeerd, en ONDERHOUD_KLAAR meldingen "werkt" van bewoners beëindigen het onderhoud.
 Onderhoudstijd telt niet mee in de betrouwbaarheid.
 
-Een melding is een ntfy-bericht met tekst "<lift> <status>", bv. "lift1 kapot".
-Nodig: omgevingsvariabelen NTFY_TOPIC en GIST_TOKEN (classic token met scope 'gist').
+Een melding is een rij in de sheet: Timestamp, Apparaat (bv. "lift1"), Sleutel, Status ("kapot"/"werkt").
+Nodig: MELDINGEN_CSV_URL (CSV-link van de sheet; geheim, want de beheersleutel staat in de rijen)
+en GIST_TOKEN (classic token met scope 'gist'). Optioneel: BEHEER_SLEUTEL.
+
+Tot 17-12-2026 kwamen meldingen via ntfy.sh; ntfy.sh weigert sindsdien berichten die een browser
+vanaf een andere website stuurt.
 """
+import csv
 import datetime as dt
+import io
 import json
 import os
 import sys
@@ -29,9 +37,9 @@ import time
 import urllib.request
 from zoneinfo import ZoneInfo
 
-TOPIC = os.environ.get("NTFY_TOPIC", "")
-ADMIN_TOPIC = os.environ.get("NTFY_ADMIN_TOPIC", "")   # geheim; leeg = geen beheerknoppen
-NTFY = os.environ.get("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
+CSV_URL = os.environ.get("MELDINGEN_CSV_URL", "")
+# geheime beheersleutel; leeg = geen beheerknoppen. NTFY_ADMIN_TOPIC is de oude naam van hetzelfde secret.
+SLEUTEL = os.environ.get("BEHEER_SLEUTEL") or os.environ.get("NTFY_ADMIN_TOPIC") or ""
 GIST_ID = os.environ.get("GIST_ID", "9a352e8456518ecab4a31a475d8ccdbd")
 GIST_API = os.environ.get("GIST_API", "https://api.github.com").rstrip("/")
 TOKEN = os.environ.get("GIST_TOKEN", "")
@@ -44,7 +52,7 @@ DREMPEL = 3
 ONDERHOUD_KLAAR = 2    # meldingen "werkt" van bewoners die onderhoud beëindigen
 VENSTER = 4 * 3600     # s: DREMPEL meldingen binnen dit venster = storing; oudere meldingen vervallen
 BUNDEL = "all.json"    # alle gist-bestanden in één, door de website via de raw-URL gelezen (geen API-limiet)
-ONTHOUD_IDS = 100      # laatst verwerkte ntfy-ids per lift (tegen dubbel tellen)
+ONTHOUD_IDS = 100      # laatst verwerkte rijen per apparaat (tegen dubbel tellen)
 
 
 # ---- gist ------------------------------------------------------------------
@@ -89,24 +97,33 @@ def alle_inhoud(g):
     return uit
 
 
-# ---- ntfy ------------------------------------------------------------------
-def haal_berichten(vanaf, topic=None):
-    since = str(max(0, vanaf - 60)) if vanaf else "12h"   # kleine overlap; ids voorkomen dubbel tellen
-    with urllib.request.urlopen(f"{NTFY}/{topic or TOPIC}/json?poll=1&since={since}", timeout=30) as r:
-        regels = r.read().decode("utf-8").splitlines()
-    uit = []
-    for regel in regels:
+# ---- meldingen uit de sheet ------------------------------------------------
+def lees_tijd(tekst):
+    """Tijdstempel van Google Forms ("18/12/2026 03:32:54", tijdzone van de sheet = Amsterdam)."""
+    for f in ("%d/%m/%Y %H:%M:%S", "%d-%m-%Y %H:%M:%S", "%Y-%m-%d %H:%M:%S"):
         try:
-            m = json.loads(regel)
+            return int(dt.datetime.strptime(tekst.strip(), f).replace(tzinfo=TZ).timestamp())
         except ValueError:
+            pass
+    return None
+
+
+def haal_meldingen():
+    """Alle rijen van de sheet als (tijd, sleutel-voor-dubbel, apparaat, status, beheersleutel), oud -> nieuw."""
+    with urllib.request.urlopen(CSV_URL, timeout=30) as r:
+        tekst = r.read().decode("utf-8-sig")
+    uit = []
+    for rij in csv.DictReader(io.StringIO(tekst)):
+        rij = {(k or "").strip().lower(): (v or "").strip() for k, v in rij.items()}
+        t = lees_tijd(rij.get("timestamp") or rij.get("tijdstempel") or "")
+        if t is None:
             continue
-        if m.get("event") == "message":
-            uit.append(m)
-    uit.sort(key=lambda m: (m.get("time", 0), m.get("id", "")))
+        apparaat, status, sleutel = rij.get("apparaat", "").lower(), rij.get("status", "").lower(), rij.get("sleutel", "")
+        uit.append((t, f"{t}|{apparaat}|{status}", apparaat, status, sleutel))
+    uit.sort(key=lambda m: m[0])
     return uit
 
 
-# ---- tijd ------------------------------------------------------------------
 def dag(t):
     return dt.datetime.fromtimestamp(t, TZ).date()
 
@@ -138,8 +155,7 @@ class Liften:
             s.setdefault("maintenance", False)
             s.setdefault("maintenance_since", None)
             s.setdefault("maintenance_base_minutes", 0)
-            s.setdefault("ntfy", {"until": 0, "ids": []})
-            s.setdefault("ntfy_admin", {"until": 0, "ids": []})
+            s.setdefault("sheet", {"until": 0, "ids": []})   # tot waar de sheet verwerkt is
             self.status[l] = s
 
     def dagbestand(self, l, d):
@@ -212,8 +228,10 @@ class Liften:
 
 
 def main():
-    if not TOPIC or not TOKEN:
-        sys.exit("NTFY_TOPIC en GIST_TOKEN zijn nodig")
+    if not TOKEN:
+        sys.exit("GIST_TOKEN is nodig")
+    if not CSV_URL:
+        print("::warning::MELDINGEN_CSV_URL ontbreekt: nieuwe meldingen worden niet gelezen")
     g = gist("GET")
     bestanden = lees_bestanden(g)
     inhoud = alle_inhoud(g)
@@ -230,32 +248,30 @@ def main():
             s["maintenance"] = True      # zodat stop_onderhoud de minuten afsluit
             L.stop_onderhoud(l, nu)
 
-    # meldingen van bewoners en (als ingesteld) van de beheerder, samen op tijd gesorteerd
-    berichten = [("ntfy", m) for m in haal_berichten(min(s["ntfy"]["until"] for s in L.status.values()))]
-    if ADMIN_TOPIC:
-        berichten += [("ntfy_admin", m) for m in
-                      haal_berichten(min(s["ntfy_admin"]["until"] for s in L.status.values()), ADMIN_TOPIC)]
-    berichten.sort(key=lambda b: (b[1].get("time", 0), b[0] == "ntfy", b[1].get("id", "")))
-    geldig = {"ntfy": ("kapot", "werkt"), "ntfy_admin": ("onderhoud", "klaar")}
+    # meldingen van bewoners ("kapot"/"werkt") en van de beheerder ("onderhoud"/"klaar" + sleutel)
     n = 0
-    for bron, m in berichten:
-        delen = str(m.get("message", "")).strip().lower().split()
-        if len(delen) != 2 or delen[0] not in LIFTS or delen[1] not in geldig[bron]:
+    for t, rij_id, l, status, sleutel in (haal_meldingen() if CSV_URL else []):
+        if l not in LIFTS:
             continue
-        l, t = delen[0], int(m.get("time", 0))
+        beheer = status in ("onderhoud", "klaar")
+        if beheer and not (SLEUTEL and sleutel == SLEUTEL):
+            continue                      # beheeractie zonder (juiste) sleutel: negeren
+        if not beheer and status not in ("kapot", "werkt"):
+            continue
         s = L.status[l]
-        if m.get("id") in s[bron]["ids"] or t < s[bron]["until"] - 60:
-            continue
-        if delen[1] == "onderhoud":
+        if t < s["sheet"]["until"] or (t == s["sheet"]["until"] and rij_id in s["sheet"]["ids"]):
+            continue                      # al verwerkt
+        if status == "onderhoud":
             if not s["maintenance"]:
                 L.start_onderhoud(l, t)
-        elif delen[1] == "klaar":
+        elif status == "klaar":
             if s["maintenance"]:
                 L.stop_onderhoud(l, t)
         else:
-            L.melding(l, delen[1], t)
-        s[bron]["until"] = max(s[bron]["until"], t)
-        s[bron]["ids"] = (s[bron]["ids"] + [m["id"]])[-ONTHOUD_IDS:]
+            L.melding(l, status, t)
+        if t > s["sheet"]["until"]:
+            s["sheet"] = {"until": t, "ids": []}
+        s["sheet"]["ids"] = (s["sheet"]["ids"] + [rij_id])[-ONTHOUD_IDS:]
         n += 1
 
     nu = int(time.time())

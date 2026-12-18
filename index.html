@@ -209,16 +209,27 @@
   const INTERNET_START = '2026-12-08'; // vanaf hier meet Home Assistant; daarvoor: crowdsourced
   const LIFT_START     = '2026-12-01'; // begin liftregistratie (meldingen van bewoners)
   const WAS_START      = '2026-12-17'; // begin registratie wasmachines en drogers
-  // Liften, wasmachines en drogers ('apparaten'). De knoppen sturen "<id> kapot|werkt" naar het
-  // ntfy-topic hieronder. De GitHub Action .github/workflows/liften.yml verwerkt die elke 5 minuten
-  // en schrijft naar de gist:
+  // Liften, wasmachines en drogers ('apparaten'). De knoppen vullen op de achtergrond het Google Form
+  // hieronder in (Apparaat = <id>, Status = kapot|werkt). De antwoorden komen in een Google Sheet; de
+  // GitHub Action .github/workflows/liften.yml leest die elke 5 minuten en schrijft naar de gist:
   //   <id>-jjjj-mm-dd.json  {"outage_minutes": n, "maintenance_minutes": m}   (zoals heating/internet)
   //   <id>-status.json      {"working": true, "maintenance": false, "reports": [...], "updated": ...}
   // 'id' is de naam in die bestanden (moet gelijk zijn aan APPARATEN in scripts/liften.py).
-  const NTFY_URL = 'https://ntfy.sh/balpol3-liften-oPJDhGYJfWBev4nQ';   // zelfde topic als in liften.yml
+  // Google Form "balpol3 meldingen" (eigenaar: Bill). Tot 17-12-2026 ging dit via ntfy.sh, maar ntfy.sh
+  // weigert sindsdien berichten die een browser vanaf een andere website stuurt.
+  const FORMULIER = {
+    url: 'https://docs.google.com/forms/d/e/1FAIpQLSf9ymrmNP910C-TOP9bNWTJxjOyHeOLsV_VnyKvLIgbf7xuFg/formResponse',
+    apparaat: 'entry.513059868', status: 'entry.1415657847', sleutel: 'entry.1922446557'
+  };
+  // Verstuurt één melding. 'no-cors': Google laat de pagina het antwoord niet lezen, dus alleen een
+  // netwerkfout is te zien; of de melding is opgeslagen blijkt uit de status (binnen ~5-15 min).
+  async function verstuur(apparaat, status, sleutel = '') {
+    const body = new URLSearchParams({ [FORMULIER.apparaat]: apparaat, [FORMULIER.status]: status, [FORMULIER.sleutel]: sleutel });
+    await fetch(FORMULIER.url, { method: 'POST', mode: 'no-cors', body });
+  }
   const ONDERHOUD_KLAAR = 2;   // zoveel meldingen "werkt" beëindigen onderhoud (zelfde als scripts/liften.py)
-  // Beheermodus: open de site één keer met #beheer=<geheim topic> (zelfde als het repo-secret
-  // NTFY_ADMIN_TOPIC). Het topic wordt alleen in deze browser bewaard; #beheer=uit zet het weer uit.
+  // Beheermodus: open de site één keer met #beheer=<geheime sleutel> (zelfde als het repo-secret
+  // BEHEER_SLEUTEL). De sleutel wordt alleen in deze browser bewaard; #beheer=uit zet het weer uit.
   const BEHEER_GELDIG = /^[A-Za-z0-9_-]{16,64}$/;
   const OPNIEUW  = 30 * 60 * 1000;   // zelfde melding van dit apparaat pas na 30 min opnieuw
   // kol = kolomkop in de statistiektabel
@@ -266,11 +277,11 @@
       uitleg: 'Dagen zonder gegevens tellen als storingsvrij. Maximaal één storing per dag; storingen op opeenvolgende dagen tellen als één storing. Vanaf 9 november wordt een storing aangenomen als ΔT, gemeten door een Kamstrup Multical 403, lager is dan 2 K; tussen 9 maart en 8 november is een storing aangenomen als 3 of meer mensen die meldden.',
       wd: ['ma','di','wo','do','vr','za','zo'], loc: 'nl-NL', laden: 'Laden…', ja: 'Ja', nee: 'Nee',
       wacht: 'Even geduld, gegevens worden opgehaald.', geenData: 'Geen actuele gegevens. Er is mogelijk een storing.', aan: 'De verwarming brandt.', uit: 'De verwarming staat uit.',
-      liftAlle: 'Alle drie de liften zijn buiten dienst.', bStart: 'Beheer: onderhoud starten', bStop: 'Beheer: onderhoud beëindigen', bWacht: 'Doorgegeven, binnen ~5 min zichtbaar', bModus: 'Beheermodus actief', bUit: 'afsluiten', bOk: 'Doorgegeven aan de verwerking. De status verandert binnen ongeveer 5 minuten.', kTellerWeer: (n, d) => `${n} van ${d} meldingen dat hij weer werkt`, operationeel: 'operationeel', onderhoud: 'Onderhoud', liftOkRest: 'De andere liften werken.', liftOnd: n => `${n}: gepland onderhoud.`, kOnd: n => `${n}: onderhoud`, legOnd: 'Grijs streepje = gepland onderhoud', liftOk: 'Alle liften werken.', liftEen: n => `${n} is buiten dienst.`, liftMeer: (a, b) => `${a} en ${b} zijn buiten dienst.`,
+      liftAlle: 'Alle drie de liften zijn buiten dienst.', bStart: 'Beheer: onderhoud starten', bStop: 'Beheer: onderhoud beëindigen', bWacht: 'Doorgegeven, binnen ~15 min zichtbaar', bModus: 'Beheermodus actief', bUit: 'afsluiten', bOk: 'Doorgegeven aan de verwerking. De status verandert binnen ongeveer 15 minuten.', kTellerWeer: (n, d) => `${n} van ${d} meldingen dat hij weer werkt`, operationeel: 'operationeel', onderhoud: 'Onderhoud', liftOkRest: 'De andere liften werken.', liftOnd: n => `${n}: gepland onderhoud.`, kOnd: n => `${n}: onderhoud`, legOnd: 'Grijs streepje = gepland onderhoud', liftOk: 'Alle liften werken.', liftEen: n => `${n} is buiten dienst.`, liftMeer: (a, b) => `${a} en ${b} zijn buiten dienst.`,
 kUit: n => `${n}: storing!`, kOk: n => `${n}: werkt!`, kKlikFix: 'klik om te melden dat hij weer werkt', kKlikKapot: 'klik om een storing te melden',
       kBel: (n, app) => app ? `bel of app ${n} op` : `bel ${n} op`, kBelApp: 'WhatsApp', kOnderhoud: 'Gepland onderhoud', kGemeld: 'Gemeld, dank je',
-      kTeller: n => `${n} ${n === 1 ? 'storingsmelding' : 'storingsmeldingen'}`, bedankt: 'Bedankt! Je melding is verstuurd. De status wordt binnen ongeveer 10 minuten bijgewerkt.',
-      fout: 'Versturen is niet gelukt. Controleer je internetverbinding en probeer het opnieuw.', liftKop: 'Liften', liftVraag: 'Werken de liften?', liftUpd: 'Laatste melding',
+      kTeller: n => `${n} ${n === 1 ? 'storingsmelding' : 'storingsmeldingen'}`, bedankt: 'Bedankt! Je melding is verstuurd. De status wordt binnen ongeveer 15 minuten bijgewerkt.',
+      fout: 'Melden lukt nu niet. Probeer het later opnieuw.', liftKop: 'Liften', liftVraag: 'Werken de liften?', liftUpd: 'Laatste melding',
       liften: { titel: 'Betrouwbaarheid liften sinds 1 december 2026', uitleg: 'Storingen worden gemeld door bewoners met de knoppen hierboven: een lift gaat op storing na 3 meldingen binnen 4 uur en weer in dienst na één melding dat hij werkt. Gepland onderhoud telt niet als storing. Dagen zonder melding tellen als storingsvrij. Elke lift wordt apart geteld: maximaal één storing per lift per dag; opeenvolgende dagen tellen als één storing.' },
       was: { titel: 'Betrouwbaarheid wasmachines sinds 17 december 2026', uitleg: 'Storingen worden gemeld door bewoners met de knoppen hierboven: een wasmachine gaat op storing na 3 meldingen binnen 4 uur en weer in dienst na één melding dat hij werkt. Gepland onderhoud telt niet als storing. Dagen zonder melding tellen als storingsvrij. Elke machine wordt apart geteld; opeenvolgende dagen tellen als één storing.' },
       drogers: { titel: 'Betrouwbaarheid drogers sinds 17 december 2026', uitleg: 'Storingen worden gemeld door bewoners met de knoppen hierboven: een droger gaat op storing na 3 meldingen binnen 4 uur en weer in dienst na één melding dat hij werkt. Gepland onderhoud telt niet als storing. Dagen zonder melding tellen als storingsvrij. Elke machine wordt apart geteld; opeenvolgende dagen tellen als één storing.' }
@@ -286,11 +297,11 @@ kUit: n => `${n}: storing!`, kOk: n => `${n}: werkt!`, kKlikFix: 'klik om te mel
       uitleg: 'Days without data count as failure-free. At most one failure per day; failures on consecutive days count as one outage. From 9 November a heating outage is assumed when ΔT, measured by a Kamstrup Multical 403 heat meter, is below 2 K; between 9 March and 8 November an outage is assumed when 3 or more people reported it.',
       wd: ['Mo','Tu','We','Th','Fr','Sa','Su'], loc: 'en-GB', laden: 'Loading…', ja: 'Yes', nee: 'No',
       wacht: 'One moment, fetching data.', geenData: 'No current data. There may be an outage.', aan: 'The heating is on.', uit: 'The heating is off.',
-      liftAlle: 'All three lifts are out of service.', bStart: 'Admin: start maintenance', bStop: 'Admin: end maintenance', bWacht: 'Sent, visible within ~5 min', bModus: 'Admin mode on', bUit: 'turn off', bOk: 'Sent for processing. The status changes within about 5 minutes.', kTellerWeer: (n, d) => `${n} of ${d} reports that it works again`, operationeel: 'operational', onderhoud: 'Maintenance', liftOkRest: 'The other lifts are working.', liftOnd: n => `${n}: scheduled maintenance.`, kOnd: n => `${n}: maintenance`, legOnd: 'Grey bar = scheduled maintenance', liftOk: 'All lifts are working.', liftEen: n => `${n} is out of service.`, liftMeer: (a, b) => `${a} and ${b} are out of service.`,
+      liftAlle: 'All three lifts are out of service.', bStart: 'Admin: start maintenance', bStop: 'Admin: end maintenance', bWacht: 'Sent, visible within ~15 min', bModus: 'Admin mode on', bUit: 'turn off', bOk: 'Sent for processing. The status changes within about 15 minutes.', kTellerWeer: (n, d) => `${n} of ${d} reports that it works again`, operationeel: 'operational', onderhoud: 'Maintenance', liftOkRest: 'The other lifts are working.', liftOnd: n => `${n}: scheduled maintenance.`, kOnd: n => `${n}: maintenance`, legOnd: 'Grey bar = scheduled maintenance', liftOk: 'All lifts are working.', liftEen: n => `${n} is out of service.`, liftMeer: (a, b) => `${a} and ${b} are out of service.`,
 kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report fixed', kKlikKapot: 'click to report broken',
       kBel: (n, app) => app ? `call or WhatsApp ${n} at` : `call ${n} at`, kBelApp: 'WhatsApp', kOnderhoud: 'Scheduled maintenance', kGemeld: 'Reported, thanks',
-      kTeller: n => `${n} outage ${n === 1 ? 'report' : 'reports'}`, bedankt: 'Thanks! Your report has been sent. The status updates within about 10 minutes.',
-      fout: 'Sending failed. Check your internet connection and try again.', liftKop: 'Lifts', liftVraag: 'Are the lifts working?', liftUpd: 'Last report',
+      kTeller: n => `${n} outage ${n === 1 ? 'report' : 'reports'}`, bedankt: 'Thanks! Your report has been sent. The status updates within about 15 minutes.',
+      fout: 'Reporting isn’t working right now. Please try again later.', liftKop: 'Lifts', liftVraag: 'Are the lifts working?', liftUpd: 'Last report',
       liften: { titel: 'Lift reliability since 1 December 2026', uitleg: 'Outages are reported by residents with the buttons above: a lift is marked out of service after 3 reports within 4 hours, and back in service after one report that it works. Scheduled maintenance does not count as an outage. Days without a report count as failure-free. Each lift is counted separately: at most one outage per lift per day; consecutive days count as one outage.' },
       was: { titel: 'Washing machine reliability since 17 December 2026', uitleg: 'Outages are reported by residents with the buttons above: a washing machine is marked out of service after 3 reports within 4 hours, and back in service after one report that it works. Scheduled maintenance does not count as an outage. Days without a report count as failure-free. Each machine is counted separately; consecutive days count as one outage.' },
       drogers: { titel: 'Dryer reliability since 17 December 2026', uitleg: 'Outages are reported by residents with the buttons above: a dryer is marked out of service after 3 reports within 4 hours, and back in service after one report that it works. Scheduled maintenance does not count as an outage. Days without a report count as failure-free. Each machine is counted separately; consecutive days count as one outage.' }
@@ -586,8 +597,7 @@ kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report
     const topic = beheerTopic();
     if (!topic) return;
     try {
-      const r = await fetch(`https://ntfy.sh/${topic}`, { method: 'POST', body: `${l.id} ${actie}` });
-      if (!r.ok) throw new Error(r.status);
+      await verstuur(l.id, actie, topic);
       opslag.set(`beheer:${l.id}:${actie}`, String(Date.now()));
       opslag.set(`beheer:${l.id}:${actie === 'klaar' ? 'onderhoud' : 'klaar'}`, '');
       l.groep.bericht = { soort: 'ok', tekst: () => t().bOk };
@@ -601,8 +611,7 @@ kUit: n => `${n}: outage!`, kOk: n => `${n}: works!`, kKlikFix: 'click to report
     const b = $(`knop-${l.id}`);
     b.dataset.bezig = '1'; render();
     try {
-      const r = await fetch(NTFY_URL, { method: 'POST', body: `${l.id} ${status}` });
-      if (!r.ok) throw new Error(r.status);
+      await verstuur(l.id, status);
       opslag.set(`meld:${l.id}:${status}`, String(Date.now()));
       l.groep.bericht = { soort: 'ok', tekst: () => t().bedankt };
     } catch (e) {

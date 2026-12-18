@@ -26,9 +26,10 @@ jobs:
       # (dat mag wel met GITHUB_TOKEN). De cron blijft staan als extra vangnet.
       - name: Meldingen verwerken (elke 5 minuten)
         env:
-          NTFY_TOPIC: balpol3-liften-oPJDhGYJfWBev4nQ    # moet gelijk zijn aan NTFY_URL in index.html
-          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}          # classic token met scope 'gist', van de eigenaar van de gist
-          NTFY_ADMIN_TOPIC: ${{ secrets.NTFY_ADMIN_TOPIC }}   # geheim topic voor de beheerknoppen (#beheer=...); leeg = uit
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}                # classic token met scope 'gist', van de eigenaar van de gist
+          MELDINGEN_CSV_URL: ${{ secrets.MELDINGEN_CSV_URL }}  # CSV-link van de sheet "balpol3 meldingen (antwoorden)"
+          BEHEER_SLEUTEL: ${{ secrets.BEHEER_SLEUTEL }}        # geheime sleutel voor de beheerknoppen (#beheer=...); leeg = uit
+          NTFY_ADMIN_TOPIC: ${{ secrets.NTFY_ADMIN_TOPIC }}    # oude naam van BEHEER_SLEUTEL; wordt gebruikt als die leeg is
         run: |
           eind=$(( $(date +%s) + 340*60 ))
           while true; do
